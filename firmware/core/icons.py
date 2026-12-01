@@ -45,3 +45,10 @@ def hourglass(fb, x, y, c):
     fb.hline(x - 4, y - 6, 9, c)           # sand on top
     fb.hline(x - 2, y - 4, 5, c)
     fb.fill_rect(x - 4, y + 6, 9, 3, c)     # sand at the bottom
+
+
+def dice(fb, x, y, c):
+    fb.rect(x - 10, y - 10, 21, 21, c)
+    fb.rect(x - 9, y - 9, 19, 19, c)
+    for dx, dy in ((-5, -5), (0, 0), (5, 5), (5, -5), (-5, 5)):
+        fb.fill_rect(x + dx - 1, y + dy - 1, 3, 3, c)

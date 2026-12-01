@@ -16,6 +16,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 3 | Pomodoro timer (background timer, alert, mini countdown on stats) | ✅ tested on hardware |
 | 4 | More PC stats: GPU load, temperature, disk + network graphs, battery | ✅ tested on hardware |
 | 5 | Stopwatch + countdown timer (background, alert at zero) | ✅ tested on hardware |
+| 6 | Tools sub menu: dice, coin flip, random number picker | ✅ tested on hardware |
 | later | more games / tools, ... | |
 
 ## Controls

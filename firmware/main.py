@@ -30,6 +30,7 @@ from apps.pong import PongApp
 from apps.pomodoro import PomodoroApp
 from apps.stopwatch import StopwatchApp
 from apps.countdown import CountdownApp
+from apps.tools import ToolsApp
 
 
 def build():
@@ -58,6 +59,7 @@ def build():
         pomodoro,
         StopwatchApp(ctx),
         countdown,
+        ToolsApp(ctx),
         SettingsApp(ctx),
     ]
     apps.push(MenuApp(ctx, items))  # always boot to the menu, PC or not

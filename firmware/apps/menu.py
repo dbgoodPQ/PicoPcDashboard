@@ -1,7 +1,7 @@
 # Root menu: apps arranged around the ring, rotate to pick, click to open.
 
 from core.app import App
-from core.events import ROTATE, CLICK
+from core.events import ROTATE, CLICK, LONG
 from core import ui
 
 RING_R = 82
@@ -10,10 +10,11 @@ RING_R = 82
 class MenuApp(App):
     name = "Menu"
 
-    def __init__(self, ctx, items):
+    def __init__(self, ctx, items, root=True):
         super().__init__(ctx)
         self.items = items
         self.sel = 0
+        self.root = root
 
     def on_event(self, evt, val):
         if evt == ROTATE:
@@ -22,7 +23,8 @@ class MenuApp(App):
             item = self.items[self.sel]
             if item.available():
                 self.ctx.apps.push(item)
-        # LONG on the root menu does nothing
+        elif evt == LONG and not self.root:
+            self.ctx.apps.pop()  # sub menu: back; the root menu ignores it
 
     def draw(self, fb):
         n = len(self.items)
