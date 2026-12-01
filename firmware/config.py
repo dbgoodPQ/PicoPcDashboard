@@ -22,7 +22,7 @@ LONG_PRESS_MS = 600
 DEBOUNCE_MS = 20
 
 # --- PC link ---
-LINK_TIMEOUT_MS = 3000     # no data for this long => "Waiting for PC"
+LINK_TIMEOUT_MS = 3000     # no data for this long => PC Stats disabled
 
 # --- Main loop ---
 FPS = 30

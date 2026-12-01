@@ -51,8 +51,7 @@ def build():
         pomodoro,
         SettingsApp(ctx),
     ]
-    apps.push(MenuApp(ctx, items))
-    apps.push(items[0])  # start on the stats screen; long press -> menu
+    apps.push(MenuApp(ctx, items))  # always boot to the menu, PC or not
     return ctx
 
 

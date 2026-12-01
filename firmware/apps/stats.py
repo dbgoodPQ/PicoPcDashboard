@@ -1,7 +1,6 @@
 # Phase 1: PC stats (CPU + RAM) from the host agent.
 # Rotate = change page, long press = back.
 
-import time
 from core.app import App
 from core.events import ROTATE
 from core import ui, icons
@@ -26,17 +25,20 @@ class StatsApp(App):
         else:
             super().on_event(evt, val)
 
+    def available(self):
+        return self.ctx.link.connected()
+
     def update(self, dt_ms):
         link = self.ctx.link
+        if not link.connected():
+            self.ctx.apps.pop()  # PC gone: back to the menu (Stats greyed out)
+            return
         # ease displayed values toward the latest readings
         k = min(1.0, dt_ms / 150)
         self.cpu += (float(link.get("cpu", 0)) - self.cpu) * k
         self.ram += (float(link.get("ram", 0)) - self.ram) * k
 
     def draw(self, fb):
-        if not self.ctx.link.connected():
-            self._draw_waiting(fb)
-            return
         if self.page == 0:
             self._draw_overview(fb)
         elif self.page == 1:
@@ -80,11 +82,3 @@ class StatsApp(App):
         if used is None or total is None:
             return ""
         return "%.1f / %.0f GB" % (used, total)
-
-    def _draw_waiting(self, fb):
-        a = (time.ticks_ms() // 3) % 360
-        ui.arc(fb, ui.CX, ui.CY, 118, 8, 0, 360, ui.DARK, 6)
-        ui.arc(fb, ui.CX, ui.CY, 118, 8, a, a + 70, ui.CYAN)
-        ui.text(fb, "Waiting", ui.CX, ui.CY - 14, ui.WHITE, 2)
-        ui.text(fb, "for PC...", ui.CX, ui.CY + 8, ui.WHITE, 2)
-        ui.text(fb, "run host/agent.py", ui.CX, ui.CY + 36, ui.GREY)

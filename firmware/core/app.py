@@ -12,6 +12,10 @@ class App:
     def __init__(self, ctx):
         self.ctx = ctx
 
+    def available(self):
+        """False => greyed out in the menu and can't be opened."""
+        return True
+
     def enter(self):
         pass
 

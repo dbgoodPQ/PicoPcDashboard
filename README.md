@@ -59,7 +59,9 @@ Fix any issues in `firmware/config.py` (`DISPLAY_BGR`, `DISPLAY_ROTATION`, `ENC_
 .\tools\deploy.ps1          # or: .\tools\deploy.ps1 -Port COM5
 ```
 
-The Pico restarts and shows "Waiting for PC...".
+The Pico restarts into the menu. It also works without a PC (any USB power):
+PC Stats is greyed out ("no PC") until the agent is sending data, and if the
+agent stops while you are on Stats it returns to the menu.
 
 ## 5. Run the PC agent
 

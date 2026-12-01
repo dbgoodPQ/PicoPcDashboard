@@ -22,7 +22,7 @@ Sent by `host/agent.py` once a second by default.
 
 Keys are merged into the Pico's state, so a message may contain only some keys.
 Unknown keys are ignored, which means new stats can be added without breaking older firmware.
-If no line arrives for `LINK_TIMEOUT_MS` (3 s), the Pico shows "Waiting for PC".
+If no line arrives for `LINK_TIMEOUT_MS` (3 s), the Pico treats the PC as gone: PC Stats is greyed out in the menu and an open Stats screen returns to the menu.
 
 ## Pico → PC (reserved)
 
