@@ -45,8 +45,11 @@ def build():
     ctx.pomodoro = pomodoro.timer
     ctx.background.append(pomodoro)
 
+    stats = StatsApp(ctx)
+    ctx.background.append(stats)  # records disk / network history
+
     items = [
-        StatsApp(ctx),
+        stats,
         PongApp(ctx),
         pomodoro,
         SettingsApp(ctx),

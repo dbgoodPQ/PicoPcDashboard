@@ -14,6 +14,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 1 | PC stats: CPU + RAM gauges | ✅ tested on hardware |
 | 2 | Ring Pong vs computer (Easy/Normal/Hard), partial screen updates | ✅ tested on hardware |
 | 3 | Pomodoro timer (background timer, alert, mini countdown on stats) | ✅ tested on hardware |
+| 4 | More PC stats: GPU load, temperature, disk + network graphs, battery | ✅ tested on hardware |
 | later | more games/tools, temps/GPU, autostart agent, ... | |
 
 ## Controls

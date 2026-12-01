@@ -8,7 +8,7 @@ Framing: one JSON object per line, terminated by `\n`.
 Sent by `host/agent.py` once a second by default.
 
 ```json
-{"v":1,"cpu":23.5,"cores":16,"ram":61.2,"ram_used":9.78,"ram_total":15.94}
+{"v":1,"cpu":2.7,"cores":12,"ram":47.3,"ram_used":5.38,"ram_total":11.38,"gpu":1.4,"temp":43.9,"disk_r":189,"disk_w":484,"net_rx":2,"net_tx":0,"bat":100,"plug":true}
 ```
 
 | Key | Type | Meaning |
@@ -19,6 +19,15 @@ Sent by `host/agent.py` once a second by default.
 | `ram` | float | RAM usage % |
 | `ram_used` | float | GB used |
 | `ram_total` | float | GB total |
+| `gpu` | float | GPU 3D engine load % (Windows "GPU Engine" counter, needs pywin32) |
+| `temp` | float | °C, hottest ACPI thermal zone (not the exact CPU core temperature) |
+| `disk_r`, `disk_w` | int | disk read / write, KB/s, all disks |
+| `net_rx`, `net_tx` | int | network download / upload, KB/s, all adapters |
+| `bat` | int | battery % |
+| `plug` | bool | on AC power |
+
+Optional keys (`gpu` and after) are left out when the PC can't provide them;
+the Pico then hides the matching Stats page.
 
 Keys are merged into the Pico's state, so a message may contain only some keys.
 Unknown keys are ignored, which means new stats can be added without breaking older firmware.
