@@ -69,6 +69,18 @@ python host\agent.py        # -v to see the data, --port COMx to force a port
 
 > Only one program can use the Pico's COM port at a time. Stop the agent (Ctrl-C) before deploying or using Thonny/mpremote.
 
+## 6. Autostart the agent with Windows (optional)
+
+```powershell
+.\tools\autostart-install.ps1     # creates a Task Scheduler task, runs at sign-in, no console window
+.\tools\autostart-uninstall.ps1   # removes it
+```
+
+- Log file: `%LOCALAPPDATA%\PicoPcDashboard\agent.log`
+- Only one agent runs at a time; a second copy exits immediately.
+- `tools\deploy.ps1` stops the task before copying firmware and restarts it afterwards.
+- To use mpremote/Thonny manually: `Stop-ScheduledTask "PicoPcDashboard Agent"`, then `Start-ScheduledTask "PicoPcDashboard Agent"` when done.
+
 ## Project layout
 
 ```
