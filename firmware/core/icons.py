@@ -69,3 +69,13 @@ def snake(fb, x, y, c):
                    (2, -2), (6, -2), (6, -6)):
         fb.fill_rect(x + sx, y + sy, 4, 4, c)
     fb.fill_rect(x + 9, y - 7, 3, 3, c)     # head
+
+
+def defender(fb, x, y, c):
+    fb.ellipse(x, y + 2, 3, 3, c, True)                   # core
+    fb.ellipse(x, y + 2, 7, 7, c, False, 0b1100)          # paddle (bottom)
+    fb.ellipse(x, y + 2, 11, 11, c, False, 0b0011)        # block ring (top)
+    fb.ellipse(x, y + 2, 12, 12, c, False, 0b0011)
+    fb.vline(x, y - 11, 3, 0)                             # gaps between blocks
+    fb.line(x - 8, y - 7, x - 10, y - 9, 0)
+    fb.line(x + 8, y - 7, x + 10, y - 9, 0)

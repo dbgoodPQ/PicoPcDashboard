@@ -39,6 +39,7 @@ DEFAULT_SETTINGS = {
     "pomo_auto": False,    # start the next phase automatically
     "timer_s": 300,        # last countdown timer length, seconds
     "snake_best": 0,       # Snake high score
+    "defender_best": 0,    # Core Defender high score
 }
 
 # Length of one Pomodoro "minute" in ms. Set to e.g. 5000 to test quickly.
