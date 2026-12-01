@@ -17,6 +17,8 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 4 | More PC stats: GPU load, temperature, disk + network graphs, battery | ✅ tested on hardware |
 | 5 | Stopwatch + countdown timer (background, alert at zero) | ✅ tested on hardware |
 | 6 | Tools sub menu: dice, coin flip, random number picker | ✅ tested on hardware |
+| 7 | Games sub menu (Pong moved in) + Ring Snake with bonus food and best score | ✅ tested on hardware |
+| 8 | Core Defender: Breakout-style game around the centre | planned |
 | later | more games / tools, ... | |
 
 ## Controls

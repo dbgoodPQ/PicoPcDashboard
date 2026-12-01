@@ -52,3 +52,20 @@ def dice(fb, x, y, c):
     fb.rect(x - 9, y - 9, 19, 19, c)
     for dx, dy in ((-5, -5), (0, 0), (5, 5), (5, -5), (-5, 5)):
         fb.fill_rect(x + dx - 1, y + dy - 1, 3, 3, c)
+
+
+def gamepad(fb, x, y, c):
+    fb.ellipse(x - 7, y + 1, 6, 7, c, True)
+    fb.ellipse(x + 7, y + 1, 6, 7, c, True)
+    fb.fill_rect(x - 7, y - 6, 15, 12, c)
+    fb.fill_rect(x - 10, y - 1, 6, 2, 0)    # d-pad
+    fb.fill_rect(x - 8, y - 3, 2, 6, 0)
+    fb.fill_rect(x + 6, y - 3, 2, 2, 0)     # buttons
+    fb.fill_rect(x + 9, y, 2, 2, 0)
+
+
+def snake(fb, x, y, c):
+    for sx, sy in ((-10, 6), (-6, 6), (-2, 6), (-2, 2), (-2, -2),
+                   (2, -2), (6, -2), (6, -6)):
+        fb.fill_rect(x + sx, y + sy, 4, 4, c)
+    fb.fill_rect(x + 9, y - 7, 3, 3, c)     # head

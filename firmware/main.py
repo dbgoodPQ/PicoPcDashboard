@@ -26,7 +26,7 @@ from core import ui
 from apps.menu import MenuApp
 from apps.stats import StatsApp
 from apps.settings_app import SettingsApp
-from apps.pong import PongApp
+from apps.games import GamesApp
 from apps.pomodoro import PomodoroApp
 from apps.stopwatch import StopwatchApp
 from apps.countdown import CountdownApp
@@ -55,7 +55,7 @@ def build():
 
     items = [
         stats,
-        PongApp(ctx),
+        GamesApp(ctx),
         pomodoro,
         StopwatchApp(ctx),
         countdown,
