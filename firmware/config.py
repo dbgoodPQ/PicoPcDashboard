@@ -8,7 +8,7 @@ DISPLAY_CS = 9
 DISPLAY_DC = 8
 DISPLAY_RST = 12
 DISPLAY_MISO = 28          # unused by the display; reserved so SPI1 doesn't grab GP8 (DC)
-DISPLAY_BL = 7            # PWM backlight; set to None if BL is not wired
+DISPLAY_BL = None         # this module has no BL pin (backlight always on); GPIO number to enable PWM
 DISPLAY_BAUD = 40_000_000  # try 62_500_000 if wiring is short and clean
 DISPLAY_ROTATION = 0       # 0..3 (90 degree steps)
 DISPLAY_BGR = True         # flip if red and blue are swapped
@@ -26,9 +26,10 @@ LINK_TIMEOUT_MS = 3000     # no data for this long => "Waiting for PC"
 
 # --- Main loop ---
 FPS = 30
+CPU_FREQ = 250_000_000     # RP2040 overclock (default 125 MHz); halves drawing time
 
 # --- Defaults for user settings (saved in settings.json on the Pico) ---
 DEFAULT_SETTINGS = {
-    "brightness": 80,
     "enc_reverse": False,
+    "pong_level": 1,       # 0 Easy, 1 Normal, 2 Hard
 }

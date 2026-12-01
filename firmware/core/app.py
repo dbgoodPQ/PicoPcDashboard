@@ -61,6 +61,22 @@ class AppManager:
         if self.stack:
             self.stack[-1].draw(fb)
 
+    def render(self, display):
+        """Draw and push a frame. Apps with their own render(display) method
+        handle presentation themselves (e.g. partial updates in games);
+        others get a full-screen redraw via draw(fb)."""
+        top = self.top
+        if top is None:
+            return
+        custom = getattr(top, "render", None)
+        if custom:
+            custom(display)
+        else:
+            fb = display.fb
+            fb.fill(0)
+            top.draw(fb)
+            display.show()
+
 
 class Context:
     """Shared objects handed to every app."""
@@ -73,5 +89,4 @@ class Context:
         self.apps = apps
 
     def apply_settings(self):
-        self.display.brightness(self.settings.get("brightness"))
         self.encoder.reverse = bool(self.settings.get("enc_reverse"))

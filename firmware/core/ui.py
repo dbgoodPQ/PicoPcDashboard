@@ -30,14 +30,14 @@ YELLOW = rgb(255, 220, 0)
 _gbuf = bytearray(8)
 _gfb = framebuf.FrameBuffer(_gbuf, 8, 8, framebuf.MONO_HLSB)
 
+# Scaled strings are rendered once into a 1-bit buffer and cached; drawing is
+# then a single C-level blit with a 2-colour palette (index 0 = transparent).
+_text_cache = {}
+_TEXT_CACHE_MAX = 48
+_pal_cache = {}
 
-def text(fb, s, cx, cy, color, scale=1):
-    """Draw text centred on (cx, cy) using the built-in 8x8 font, scaled."""
-    x0 = cx - (len(s) * 8 * scale) // 2
-    y0 = cy - 4 * scale
-    if scale == 1:
-        fb.text(s, x0, y0, color)
-        return
+
+def _scaled_glyphs(target, s, x0, y0, scale, color):
     for i, ch in enumerate(s):
         _gfb.fill(0)
         _gfb.text(ch, 0, 0, 1)
@@ -52,10 +52,44 @@ def text(fb, s, cx, cy, color, scale=1):
                     start = gx
                     while gx < 8 and row & (0x80 >> gx):
                         gx += 1
-                    fb.fill_rect(bx + start * scale, y0 + gy * scale,
-                                 (gx - start) * scale, scale, color)
+                    target.fill_rect(bx + start * scale, y0 + gy * scale,
+                                     (gx - start) * scale, scale, color)
                 else:
                     gx += 1
+
+
+def _palette(color):
+    p = _pal_cache.get(color)
+    if p is None:
+        p = framebuf.FrameBuffer(bytearray(4), 2, 1, framebuf.RGB565)
+        p.pixel(0, 0, 0)
+        p.pixel(1, 0, color)
+        _pal_cache[color] = p
+    return p
+
+
+def text(fb, s, cx, cy, color, scale=1):
+    """Draw text centred on (cx, cy) using the built-in 8x8 font, scaled."""
+    x0 = cx - (len(s) * 8 * scale) // 2
+    y0 = cy - 4 * scale
+    if scale == 1:
+        fb.text(s, x0, y0, color)
+        return
+    if color == 0:  # black can't go through the transparent-key palette
+        _scaled_glyphs(fb, s, x0, y0, scale, 0)
+        return
+    key = (s, scale)
+    m = _text_cache.get(key)
+    if m is None:
+        if len(_text_cache) >= _TEXT_CACHE_MAX:
+            _text_cache.clear()
+        w = len(s) * 8 * scale
+        h = 8 * scale
+        m = framebuf.FrameBuffer(bytearray(((w + 7) // 8) * h), w, h,
+                                 framebuf.MONO_HLSB)
+        _scaled_glyphs(m, s, 0, 0, scale, 1)
+        _text_cache[key] = m
+    fb.blit(m, x0, y0, 0, _palette(color))
 
 
 # ---------- shapes ----------
@@ -89,6 +123,39 @@ def arc(fb, cx, cy, r_out, thick, a0, a1, color, step=3):
         fb.poly(0, 0, q, color, True)
         a = b
         ca, sa = cb, sb
+
+
+def arc_bbox(cx, cy, r_out, thick, a0, a1):
+    """Bounding rect (x, y, w, h) of an arc band, with a 1px margin."""
+    r_in = r_out - thick
+    angles = [a0, a1]
+    q = (int(a0 // 90) + 1) * 90
+    while q < a1:
+        angles.append(q)
+        q += 90
+    xs = []
+    ys = []
+    for a in angles:
+        c = math.cos(a * _D2R)
+        s = math.sin(a * _D2R)
+        xs.append(cx + r_out * c); xs.append(cx + r_in * c)
+        ys.append(cy + r_out * s); ys.append(cy + r_in * s)
+    x0 = int(min(xs)) - 1
+    y0 = int(min(ys)) - 1
+    return (x0, y0, int(max(xs)) + 3 - x0, int(max(ys)) + 3 - y0)
+
+
+def union(a, b):
+    """Union of two rects (x, y, w, h); either may be None."""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    x0 = min(a[0], b[0])
+    y0 = min(a[1], b[1])
+    x1 = max(a[0] + a[2], b[0] + b[2])
+    y1 = max(a[1] + a[3], b[1] + b[3])
+    return (x0, y0, x1 - x0, y1 - y0)
 
 
 def circle(fb, x, y, r, color, fill=True):

@@ -89,6 +89,7 @@ class GC9A01:
 
         # Allocate the big buffer first, while the heap is still unfragmented
         self.buffer = bytearray(WIDTH * HEIGHT * 2)
+        self._mv = memoryview(self.buffer)
         self.fb = framebuf.FrameBuffer(self.buffer, WIDTH, HEIGHT, framebuf.RGB565)
 
         self._win = b"\x00\x00\x00\xEF"  # 0..239
@@ -137,4 +138,38 @@ class GC9A01:
         self.spi.write(b"\x2C")
         self.dc(1)
         self.spi.write(self.buffer)
+        self.cs(1)
+
+    def show_rect(self, x, y, w, h):
+        """Push only a rectangle of the framebuffer (fast partial update)."""
+        if x < 0:
+            w += x
+            x = 0
+        if y < 0:
+            h += y
+            y = 0
+        if x + w > WIDTH:
+            w = WIDTH - x
+        if y + h > HEIGHT:
+            h = HEIGHT - y
+        if w <= 0 or h <= 0:
+            return
+        x1 = x + w - 1
+        y1 = y + h - 1
+        self._cmd(0x2A, bytes((0, x, 0, x1)))  # all coords < 256
+        self._cmd(0x2B, bytes((0, y, 0, y1)))
+        self.cs(0)
+        self.dc(0)
+        self.spi.write(b"\x2C")
+        self.dc(1)
+        mv = self._mv
+        row = WIDTH * 2
+        if w == WIDTH:
+            self.spi.write(mv[y * row:(y1 + 1) * row])
+        else:
+            start = (y * WIDTH + x) * 2
+            n = w * 2
+            for _ in range(h):
+                self.spi.write(mv[start:start + n])
+                start += row
         self.cs(1)

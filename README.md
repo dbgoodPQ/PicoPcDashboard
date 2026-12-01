@@ -10,9 +10,9 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 
 | Phase | Content | Status |
 |---|---|---|
-| 0 | Skeleton, display driver, encoder, USB link, menu, settings | ✅ code written |
-| 1 | PC stats: CPU + RAM gauges | ✅ code written |
-| 2 | Pong vs computer | ⏳ |
+| 0 | Skeleton, display driver, encoder, USB link, menu, settings | ✅ tested on hardware |
+| 1 | PC stats: CPU + RAM gauges | ✅ tested on hardware |
+| 2 | Ring Pong vs computer (Easy/Normal/Hard), partial screen updates | ✅ tested on hardware |
 | 3 | Pomodoro timer | ⏳ |
 | later | more games/tools, temps/GPU, autostart agent, ... | |
 

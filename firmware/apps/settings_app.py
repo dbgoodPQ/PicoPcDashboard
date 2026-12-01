@@ -5,10 +5,10 @@ from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
 
-# (label, key, kind, min, max, step)
+# (label, key, kind, min, max, step, choices)
 ITEMS = (
-    ("Brightness", "brightness", "int", 10, 100, 5),
-    ("Knob dir", "enc_reverse", "bool", 0, 1, 1),
+    ("Knob dir", "enc_reverse", "bool", 0, 1, 1, ("Normal", "Reversed")),
+    ("Pong level", "pong_level", "choice", 0, 2, 1, ("Easy", "Normal", "Hard")),
 )
 
 
@@ -29,7 +29,7 @@ class SettingsApp(App):
         self.ctx.settings.save()
 
     def on_event(self, evt, val):
-        label, key, kind, lo, hi, step = ITEMS[self.sel]
+        label, key, kind, lo, hi, step, choices = ITEMS[self.sel]
         s = self.ctx.settings
         if evt == ROTATE:
             if not self.editing:
@@ -48,7 +48,7 @@ class SettingsApp(App):
             self.ctx.apps.pop()
 
     def draw(self, fb):
-        label, key, kind, lo, hi, step = ITEMS[self.sel]
+        label, key, kind, lo, hi, step, choices = ITEMS[self.sel]
         v = self.ctx.settings.get(key)
         accent = ui.YELLOW if self.editing else ui.WHITE
 
@@ -59,7 +59,7 @@ class SettingsApp(App):
         else:
             ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360,
                    accent if self.editing else ui.DARK, 6)
-            vs = "Reversed" if v else "Normal"
+            vs = choices[int(v)]
 
         ui.text(fb, "SETTINGS", ui.CX, 40, ui.GREY)
         ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)

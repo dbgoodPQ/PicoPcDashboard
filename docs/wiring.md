@@ -13,11 +13,11 @@ All pins are defined in `firmware/config.py`.
 | CS | pin 12 | GP9 |
 | DC | pin 11 | GP8 |
 | RST | pin 16 | GP12 |
-| BL / BLK | pin 10 | GP7 (PWM brightness) |
+| BL / BLK | not connected | this module has no BL pin; backlight is always on |
 
 **GP28 is reserved** (not wired): the SPI peripheral needs a MISO pin and its default (GP8) is our DC pin.
 
-If BL is left unconnected the backlight is usually always on; then set `DISPLAY_BL = None`.
+For a module that does have a BL pin, wire it to a free GPIO (e.g. GP7) and set `DISPLAY_BL` to that number to get PWM brightness.
 
 ## Rotary encoder module (CLK, DT, SW, +, GND)
 

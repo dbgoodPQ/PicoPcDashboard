@@ -3,7 +3,11 @@
 import gc
 import sys
 import time
+import machine
 import config
+
+machine.freq(config.CPU_FREQ)
+
 from drivers.gc9a01 import GC9A01
 
 # Create the display first so its 115 KB framebuffer gets a contiguous block.
@@ -22,6 +26,7 @@ from core import ui, icons
 from apps.menu import MenuApp
 from apps.stats import StatsApp
 from apps.settings_app import SettingsApp
+from apps.pong import PongApp
 from apps.placeholder import ComingSoonApp
 
 
@@ -38,7 +43,7 @@ def build():
 
     items = [
         StatsApp(ctx),
-        ComingSoonApp(ctx, "Pong", ui.GREEN, icons.pong, 2),
+        PongApp(ctx),
         ComingSoonApp(ctx, "Pomodoro", ui.RED, icons.timer, 3),
         SettingsApp(ctx),
     ]
@@ -49,7 +54,8 @@ def build():
 
 def run():
     ctx = build()
-    fb = display.fb
+    gc.collect()
+    print("pico-dash ready, free mem", gc.mem_free())
     frame_ms = 1000 // config.FPS
     last = time.ticks_ms()
     while True:
@@ -62,9 +68,7 @@ def run():
             ctx.apps.on_event(evt, val)
         ctx.apps.update(dt)
 
-        fb.fill(0)
-        ctx.apps.draw(fb)
-        display.show()
+        ctx.apps.render(display)
 
         spare = frame_ms - time.ticks_diff(time.ticks_ms(), now)
         if spare > 0:
