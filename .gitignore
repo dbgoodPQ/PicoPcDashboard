@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.mpy
+.venv/
+venv/
+.vscode/
+.idea/
+*.uf2

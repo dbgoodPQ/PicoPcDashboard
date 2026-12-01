@@ -1,0 +1,46 @@
+# Root menu: apps arranged around the ring, rotate to pick, click to open.
+
+from core.app import App
+from core.events import ROTATE, CLICK
+from core import ui
+
+RING_R = 82
+
+
+class MenuApp(App):
+    name = "Menu"
+
+    def __init__(self, ctx, items):
+        super().__init__(ctx)
+        self.items = items
+        self.sel = 0
+
+    def on_event(self, evt, val):
+        if evt == ROTATE:
+            self.sel = (self.sel + val) % len(self.items)
+        elif evt == CLICK:
+            self.ctx.apps.push(self.items[self.sel])
+        # LONG on the root menu does nothing
+
+    def draw(self, fb):
+        n = len(self.items)
+        step = 360 / n
+        for i, item in enumerate(self.items):
+            x, y = ui.polar(ui.CX, ui.CY, RING_R, -90 + i * step)
+            if i == self.sel:
+                fb.ellipse(x, y, 24, 24, item.color, True)
+                if item.icon:
+                    item.icon(fb, x, y, ui.BLACK)
+            else:
+                fb.ellipse(x, y, 18, 18, ui.DARK, True)
+                if item.icon:
+                    item.icon(fb, x, y, item.color)
+
+        # highlight arc on the outer edge pointing at the selection
+        a = -90 + self.sel * step
+        ui.arc(fb, ui.CX, ui.CY, 119, 4, a - 18, a + 18, self.items[self.sel].color)
+
+        cur = self.items[self.sel]
+        name = cur.name
+        ui.text(fb, name, ui.CX, ui.CY - 4, ui.WHITE, 2 if len(name) <= 7 else 1)
+        ui.text(fb, "click to open", ui.CX, ui.CY + 18, ui.GREY)
