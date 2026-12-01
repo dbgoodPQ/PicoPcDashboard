@@ -1,6 +1,10 @@
 # Rotary encoder (KY-040 style) with push button.
 # Rotation is decoded in *hard* IRQs with a quadrature state table
-# (bounce-tolerant). Hard IRQs run immediately on each edge, even while the
+# (bounce-tolerant). Each time the knob reaches a rest state (a detent) the
+# counted steps are rounded to whole clicks and the remainder is cleared, so a
+# stray bounce can never leave the count half a click off (which used to make
+# the next click in the other direction do nothing).
+# Hard IRQs run immediately on each edge, even while the
 # CPU is busy in a long C call such as the 47 ms SPI frame transfer; soft IRQs
 # would be delayed and miss intermediate states.
 # The button is polled + debounced from the main loop.
@@ -35,8 +39,12 @@ class Encoder:
         self.debounce_ms = debounce_ms
         self.reverse = reverse
 
+        # rest states between clicks: 2 steps/detent rests at 00 and 11,
+        # 4 steps/detent only at 11
+        self._rest = (0, 3) if steps_per_detent == 2 else (3,)
         self._state = (self._a.value() << 1) | self._b.value()
-        self._acc = 0
+        self._acc = 0   # steps since the last rest state
+        self._det = 0   # whole clicks not yet handed to poll()
         self._dir = 1  # last known direction, used to recover skipped states
         trig = Pin.IRQ_RISING | Pin.IRQ_FALLING
         self._a.irq(self._irq, trig, hard=True)
@@ -58,17 +66,21 @@ class Encoder:
             self._acc += t
             self._dir = t
         self._state = s
+        if s in self._rest:
+            # at a detent: round to whole clicks, drop the remainder
+            acc = self._acc
+            half = self.steps >> 1
+            if acc >= half:
+                self._det += (acc + half) // self.steps
+            elif acc <= -half:
+                self._det -= (half - acc) // self.steps
+            self._acc = 0
 
     def _take_detents(self):
         st = disable_irq()
-        acc = self._acc
-        if acc >= self.steps:
-            d = acc // self.steps
-        elif acc <= -self.steps:
-            d = -((-acc) // self.steps)
-        else:
-            d = 0
-        self._acc = acc - d * self.steps
+        self._irq(None)  # catch up on an edge the IRQ may have missed
+        d = self._det
+        self._det = 0
         enable_irq(st)
         return -d if self.reverse else d
 
