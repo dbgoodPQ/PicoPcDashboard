@@ -36,16 +36,16 @@ class MenuApp(App):
                 if ok:
                     fb.ellipse(x, y, 24, 24, item.color, True)
                     if item.icon:
-                        item.icon(fb, x, y, ui.BLACK)
+                        item.icon(fb, x, y, ui.BLACK, item.color)
                 else:
                     fb.ellipse(x, y, 24, 24, ui.DARK, True)
                     fb.ellipse(x, y, 24, 24, ui.GREY)
                     if item.icon:
-                        item.icon(fb, x, y, ui.GREY)
+                        item.icon(fb, x, y, ui.GREY, ui.DARK)
             else:
                 fb.ellipse(x, y, 18, 18, ui.DARK, True)
                 if item.icon:
-                    item.icon(fb, x, y, item.color if ok else ui.GREY)
+                    item.icon(fb, x, y, item.color if ok else ui.GREY, ui.DARK)
 
         cur = self.items[self.sel]
         ok = cur.available()

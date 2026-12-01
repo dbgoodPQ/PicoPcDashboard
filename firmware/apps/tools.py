@@ -45,7 +45,7 @@ PIPS = (
 )
 
 
-def dice_icon(fb, x, y, c):
+def dice_icon(fb, x, y, c, bg=0):
     icons.dice(fb, x, y, c)
 
 
@@ -124,7 +124,7 @@ HEADS_C = ui.YELLOW
 TAILS_C = ui.rgb(190, 190, 200)
 
 
-def coin_icon(fb, x, y, c):
+def coin_icon(fb, x, y, c, bg=0):
     fb.ellipse(x, y, 10, 10, c, False)
     fb.ellipse(x, y, 7, 7, c, False)
     fb.ellipse(x, y, 3, 3, c, True)
@@ -211,7 +211,7 @@ PICK_FIRST_MS = 35        # delay between changes grows from this ...
 PICK_LAST_MS = 260        # ... to this
 
 
-def pick_icon(fb, x, y, c):
+def pick_icon(fb, x, y, c, bg=0):
     fb.ellipse(x, y, 10, 10, c, False)
     ui.text(fb, "?", x, y, c)
 
