@@ -28,6 +28,8 @@ from apps.stats import StatsApp
 from apps.settings_app import SettingsApp
 from apps.pong import PongApp
 from apps.pomodoro import PomodoroApp
+from apps.stopwatch import StopwatchApp
+from apps.countdown import CountdownApp
 
 
 def build():
@@ -44,6 +46,8 @@ def build():
     pomodoro = PomodoroApp(ctx)
     ctx.pomodoro = pomodoro.timer
     ctx.background.append(pomodoro)
+    countdown = CountdownApp(ctx)
+    ctx.background.append(countdown)  # alert when it reaches zero
 
     stats = StatsApp(ctx)
     ctx.background.append(stats)  # records disk / network history
@@ -52,6 +56,8 @@ def build():
         stats,
         PongApp(ctx),
         pomodoro,
+        StopwatchApp(ctx),
+        countdown,
         SettingsApp(ctx),
     ]
     apps.push(MenuApp(ctx, items))  # always boot to the menu, PC or not

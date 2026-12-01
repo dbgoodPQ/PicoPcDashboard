@@ -26,3 +26,22 @@ def gear(fb, x, y, c):
     for dx, dy in ((0, -10), (0, 10), (-10, 0), (10, 0),
                    (-7, -7), (7, -7), (-7, 7), (7, 7)):
         fb.fill_rect(x + dx - 1, y + dy - 1, 3, 3, c)
+
+
+def stopwatch(fb, x, y, c):
+    fb.ellipse(x, y + 2, 9, 9, c, False)
+    fb.ellipse(x, y + 2, 8, 8, c, False)
+    fb.fill_rect(x - 3, y - 11, 7, 3, c)   # crown button
+    fb.vline(x, y - 8, 2, c)
+    fb.vline(x, y - 3, 6, c)               # hand
+    fb.line(x + 8, y - 7, x + 10, y - 9, c)  # side button
+
+
+def hourglass(fb, x, y, c):
+    fb.hline(x - 8, y - 10, 17, c)
+    fb.hline(x - 8, y + 10, 17, c)
+    fb.line(x - 6, y - 9, x + 6, y + 9, c)
+    fb.line(x + 6, y - 9, x - 6, y + 9, c)
+    fb.hline(x - 4, y - 6, 9, c)           # sand on top
+    fb.hline(x - 2, y - 4, 5, c)
+    fb.fill_rect(x - 4, y + 6, 9, 3, c)     # sand at the bottom
