@@ -22,12 +22,12 @@ from drivers.encoder import Encoder
 from core.serial_link import SerialLink
 from core.settings import Settings
 from core.app import AppManager, Context
-from core import ui, icons
+from core import ui
 from apps.menu import MenuApp
 from apps.stats import StatsApp
 from apps.settings_app import SettingsApp
 from apps.pong import PongApp
-from apps.placeholder import ComingSoonApp
+from apps.pomodoro import PomodoroApp
 
 
 def build():
@@ -41,10 +41,14 @@ def build():
     ctx = Context(display, encoder, link, settings, apps)
     ctx.apply_settings()
 
+    pomodoro = PomodoroApp(ctx)
+    ctx.pomodoro = pomodoro.timer
+    ctx.background.append(pomodoro)
+
     items = [
         StatsApp(ctx),
         PongApp(ctx),
-        ComingSoonApp(ctx, "Pomodoro", ui.RED, icons.timer, 3),
+        pomodoro,
         SettingsApp(ctx),
     ]
     apps.push(MenuApp(ctx, items))
@@ -64,6 +68,8 @@ def run():
         last = now
 
         ctx.link.poll()
+        for task in ctx.background:
+            task.tick()
         for evt, val in ctx.encoder.poll():
             ctx.apps.on_event(evt, val)
         ctx.apps.update(dt)

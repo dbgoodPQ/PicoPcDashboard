@@ -49,6 +49,14 @@ class AppManager:
             self.stack.pop().exit()
             self.stack[-1].enter()
 
+    def bring_to_front(self, app):
+        """Show `app` now (e.g. a timer alert); back returns to where we were."""
+        if self.top is app:
+            return
+        if app in self.stack:
+            self.stack.remove(app)
+        self.push(app)
+
     def on_event(self, evt, val):
         if self.stack:
             self.stack[-1].on_event(evt, val)
@@ -87,6 +95,8 @@ class Context:
         self.link = link
         self.settings = settings
         self.apps = apps
+        self.background = []   # objects with tick(), called every loop
+        self.pomodoro = None   # PomodoroTimer, for the mini countdown elsewhere
 
     def apply_settings(self):
         self.encoder.reverse = bool(self.settings.get("enc_reverse"))

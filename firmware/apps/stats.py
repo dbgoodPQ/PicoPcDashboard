@@ -44,6 +44,15 @@ class StatsApp(App):
         else:
             self._draw_single(fb, "RAM", self.ram, ui.PURPLE, self._ram_sub())
         ui.page_dots(fb, len(PAGES), self.page)
+        self._draw_pomodoro(fb)
+
+    def _draw_pomodoro(self, fb):
+        p = self.ctx.pomodoro
+        if p is None or not p.active():
+            return
+        secs = (p.remaining_ms() + 999) // 1000
+        ui.text(fb, "%s %02d:%02d" % (p.label(), secs // 60, secs % 60),
+                ui.CX, 196, p.color())
 
     # ---------- pages ----------
     def _draw_overview(self, fb):

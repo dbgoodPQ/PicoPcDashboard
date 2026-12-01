@@ -32,4 +32,12 @@ CPU_FREQ = 250_000_000     # RP2040 overclock (default 125 MHz); halves drawing 
 DEFAULT_SETTINGS = {
     "enc_reverse": False,
     "pong_level": 1,       # 0 Easy, 1 Normal, 2 Hard
+    "pomo_focus": 25,      # minutes
+    "pomo_short": 5,
+    "pomo_long": 15,
+    "pomo_rounds": 4,      # focus sessions before a long break
+    "pomo_auto": False,    # start the next phase automatically
 }
+
+# Length of one Pomodoro "minute" in ms. Set to e.g. 5000 to test quickly.
+POMO_MINUTE_MS = 60_000

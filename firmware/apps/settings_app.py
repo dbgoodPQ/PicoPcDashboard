@@ -5,10 +5,15 @@ from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
 
-# (label, key, kind, min, max, step, choices)
+# (label, key, kind, min, max, step, choices-or-format)
 ITEMS = (
     ("Knob dir", "enc_reverse", "bool", 0, 1, 1, ("Normal", "Reversed")),
     ("Pong level", "pong_level", "choice", 0, 2, 1, ("Easy", "Normal", "Hard")),
+    ("Focus", "pomo_focus", "int", 5, 60, 5, "%d min"),
+    ("Break", "pomo_short", "int", 1, 15, 1, "%d min"),
+    ("Long break", "pomo_long", "int", 5, 30, 5, "%d min"),
+    ("Long after", "pomo_rounds", "int", 2, 6, 1, "%d focus"),
+    ("Auto next", "pomo_auto", "bool", 0, 1, 1, ("Off", "On")),
 )
 
 
@@ -55,7 +60,7 @@ class SettingsApp(App):
         if kind == "int":
             pct = (v - lo) * 100 / (hi - lo)
             ui.gauge(fb, 118, 10, pct, accent if self.editing else ui.GREY)
-            vs = "%d%%" % v
+            vs = (choices or "%d") % v
         else:
             ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360,
                    accent if self.editing else ui.DARK, 6)
