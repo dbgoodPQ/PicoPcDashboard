@@ -19,11 +19,31 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 6 | Tools sub menu: dice, coin flip, random number picker | ✅ tested on hardware |
 | 7 | Games sub menu (Pong moved in) + Ring Snake with bonus food and best score | ✅ tested on hardware |
 | 8 | Core Defender: Breakout-style game around the centre | ✅ tested on hardware |
+| 9 | Review: redraw only on change, bounded memory (no more MemoryError), crash log + restart, running timers in the menu, score reset, precompiled .mpy firmware | ✅ tested on hardware |
 | later | more games / tools, ... | |
+
+## Features
+
+Main menu (ring of icons, turn to pick, click to open):
+
+| Item | What it does |
+|---|---|
+| PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery (greyed out without the PC agent) |
+| Games | sub menu: Pong vs CPU, Ring Snake, Core Defender (best scores saved) |
+| Pomodoro | focus / break timer that runs in the background |
+| Stopwatch | start / pause / reset, keeps running in the background |
+| Timer | countdown (set minutes, then seconds), alert at zero from any screen |
+| Tools | sub menu: dice, coin flip, random number picker |
+| Settings | knob direction, Pong level, Pomodoro lengths, reset best scores |
+
+Timers running in the background are shown in the centre of the menu.
 
 ## Controls
 
 Rotate = move / change · Click = select · Long press = back
+
+Long press goes back one level: game or tool -> its sub menu -> main menu.
+Games pause when you leave them.
 
 ## Hardware
 
@@ -57,16 +77,29 @@ mpremote run tests/test_encoder.py   # one click = one step? (Ctrl-C to stop)
 ```
 
 Fix any issues in `firmware/config.py` (`DISPLAY_BGR`, `DISPLAY_ROTATION`, `ENC_STEPS_PER_DETENT`).
+The test scripts stay on the PC; `deploy.ps1` does not copy `tests/` to the Pico.
 
 ## 4. Deploy the firmware
 
 ```powershell
+python -m pip install mpremote mpy-cross==1.29.0.post2   # once; must match the Pico's MicroPython
 .\tools\deploy.ps1          # or: .\tools\deploy.ps1 -Port COM5
 ```
+
+`deploy.ps1` precompiles `core/`, `drivers/` and `apps/` to `.mpy` (into `build/`)
+before copying. Compiling all that source on the Pico at boot needs too much
+free RAM. `main.py` and `config.py` stay plain `.py`.
 
 The Pico restarts into the menu. It also works without a PC (any USB power):
 PC Stats is greyed out ("no PC") until the agent is sending data, and if the
 agent stops while you are on Stats it returns to the menu.
+
+If the firmware ever crashes it shows the error, writes it to `error.log` on the
+Pico and restarts on a click (or after 15 s). Read the log with
+`mpremote cat :error.log`.
+
+Set `DEBUG_PERF = True` in `config.py` to print the frame time per screen and
+the free memory over USB every 2 s (for development).
 
 ## 5. Run the PC agent
 
@@ -96,14 +129,24 @@ firmware/
   config.py          pins + defaults
   drivers/           gc9a01.py (display), encoder.py
   core/              app framework, ui helpers, serial link, settings, icons
-  apps/              menu, stats, settings, placeholders
-  tests/             hardware test scripts
+  apps/              menu, stats, settings, pomodoro, stopwatch, countdown,
+                     games (pong, snake, defender), tools (dice, coin, pick)
+  tests/             hardware test scripts (run from the PC, not deployed)
 host/agent.py        PC stats sender
 docs/                wiring + protocol
-tools/deploy.ps1     copy firmware to the Pico
+tools/deploy.ps1     compile (.mpy) and copy firmware to the Pico
+tools/autostart-*.ps1  start the agent at Windows sign-in
 ```
 
 ## Adding an app
 
 Subclass `core.app.App` (`on_event`, `update`, `draw`), give it a `name`, `color` and `icon`,
-and add it to the `items` list in `firmware/main.py`.
+and add it to the `items` list in `firmware/main.py` (or to a sub menu such as `apps/games.py`).
+
+- Return a value from `frame_key()` that describes what `draw()` shows; the screen is then only
+  redrawn when it changes (return `None` while animating).
+- Fast-moving screens (games) implement `render(display)` themselves and push only the changed
+  rectangles with `display.show_rect()`.
+- Icons are `icon(fb, x, y, colour, bg)`: draw cut-outs with `bg`, never with black.
+- RAM is tight (about 25 KB free while running): avoid allocating in every frame, and allocate
+  long-lived buffers once at start-up.

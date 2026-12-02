@@ -84,6 +84,10 @@ class DiceTool(App):
             self.roll_start = None
             self.rolled = True
 
+    def frame_key(self):
+        return (self.count, tuple(self.faces), self.rolled,
+                self.roll_start is not None)
+
     def draw(self, fb):
         rolling = self.roll_start is not None
         n = self.count
@@ -156,6 +160,11 @@ class CoinTool(App):
                 self.heads += 1
             else:
                 self.tails += 1
+
+    def frame_key(self):
+        if self.flip_start is not None:
+            return None  # spinning: redraw every frame
+        return (self.result, self.heads, self.tails)
 
     def draw(self, fb):
         y = CY - 10
@@ -255,6 +264,9 @@ class PickTool(App):
         f = self.step / PICK_STEPS
         delay = int(PICK_FIRST_MS + (PICK_LAST_MS - PICK_FIRST_MS) * f * f)
         self._next_at = time.ticks_add(_now(), delay)
+
+    def frame_key(self):
+        return (self.n, self.value, self.step is None)
 
     def draw(self, fb):
         spinning = self.step is not None

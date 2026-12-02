@@ -1,5 +1,5 @@
 # Display bring-up test. Run with:  mpremote run tests/test_display.py
-# (drivers/ and core/ must already be copied to the Pico)
+# (drivers/ and core/ must already be copied to the Pico; tests/ is not)
 
 import time
 import config

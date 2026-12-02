@@ -130,7 +130,8 @@ class GC9A01:
         self._bl.duty_u16(percent * 65535 // 100)
 
     def show(self):
-        """Push the whole framebuffer to the panel (~25 ms at 40 MHz)."""
+        """Push the whole framebuffer to the panel (~46 ms: the SPI clock is
+        capped at 24 MHz on this build, see config.DISPLAY_BAUD)."""
         self._cmd(0x2A, self._win)
         self._cmd(0x2B, self._win)
         self.cs(0)

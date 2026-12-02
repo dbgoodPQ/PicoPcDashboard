@@ -89,6 +89,16 @@ class StatsApp(App):
         self.gpu += (float(link.get("gpu", 0)) - self.gpu) * k
         self.bat += (float(link.get("bat", 0)) - self.bat) * k
 
+    def frame_key(self):
+        link = self.ctx.link
+        p = self.ctx.pomodoro
+        pomo = (p.remaining_ms() + 999) // 1000 if p is not None and p.active() else -1
+        # values in half-percent steps: the easing animation stops redrawing
+        # once the displayed numbers settle
+        return (self.page_id, len(link.data), link.rx_count, pomo,
+                int(self.cpu * 2), int(self.ram * 2), int(self.gpu * 2),
+                int(self.bat * 2))
+
     def draw(self, fb):
         pages = self._pages()
         if self.page_id not in pages:

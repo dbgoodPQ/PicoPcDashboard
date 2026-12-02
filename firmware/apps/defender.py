@@ -19,8 +19,8 @@ import time
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
+from core.ui import D2R as _D2R, ang_diff as _diff, clamp as _clamp
 
-_D2R = 0.017453292519943
 CX = ui.CX
 CY = ui.CY
 
@@ -64,14 +64,6 @@ SCORE_RECT = (CX - 30, SCORE_Y - 5, 60, 10)
 LIVES_Y = 226
 LIVES_RECT = (CX - 16, LIVES_Y - 4, 32, 9)
 CORE_RECT = (CX - CORE_R - 2, CY - CORE_R - 2, 2 * CORE_R + 5, 2 * CORE_R + 5)
-
-
-def _diff(a, b):
-    return (a - b + 180) % 360 - 180
-
-
-def _clamp(v, lo, hi):
-    return lo if v < lo else hi if v > hi else v
 
 
 def _overlap(a, b):

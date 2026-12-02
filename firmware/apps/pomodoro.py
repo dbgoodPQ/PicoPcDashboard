@@ -63,6 +63,9 @@ class PomodoroTimer:
     def active(self):
         return self.state == RUNNING or self.state == PAUSED
 
+    def running(self):
+        return self.state == RUNNING
+
     def alerting(self):
         return self.state == DONE or self.alert_until is not None
 

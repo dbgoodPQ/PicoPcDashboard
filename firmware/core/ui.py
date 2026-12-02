@@ -7,6 +7,16 @@ from array import array
 W = H = 240
 CX = CY = 120
 _D2R = 0.017453292519943
+D2R = _D2R  # degrees -> radians
+
+
+def clamp(v, lo, hi):
+    return lo if v < lo else hi if v > hi else v
+
+
+def ang_diff(a, b):
+    """Signed smallest angle a - b in degrees, -180..180."""
+    return (a - b + 180) % 360 - 180
 
 
 def rgb(r, g, b):
@@ -30,11 +40,26 @@ YELLOW = rgb(255, 220, 0)
 _gbuf = bytearray(8)
 _gfb = framebuf.FrameBuffer(_gbuf, 8, 8, framebuf.MONO_HLSB)
 
-# Scaled strings are rendered once into a 1-bit buffer and cached; drawing is
-# then a single C-level blit with a 2-colour palette (index 0 = transparent).
-_text_cache = {}
-_TEXT_CACHE_MAX = 48
+# Scaled text is drawn glyph by glyph: each (character, scale) is rendered
+# once into a 1-bit buffer and cached, then drawn with a C-level blit using a
+# 2-colour palette (index 0 = transparent). Caching glyphs instead of whole
+# strings keeps memory bounded when numbers change every frame (the old
+# per-string cache could grow to ~30 KB and fragment the heap).
+# The glyph bitmaps live in one pool allocated at import (early, while the
+# heap is clean), so cached glyphs never scatter through the heap.
+_GLYPH_POOL = 8192      # bytes; when full the cache restarts from empty
+_pool = bytearray(_GLYPH_POOL)
+_pool_mv = memoryview(_pool)
+_glyph_cache = {}
+_glyph_bytes = 0        # bytes of the pool in use
 _pal_cache = {}
+
+
+def clear_caches():
+    """Drop cached glyphs (e.g. to recover from a MemoryError)."""
+    global _glyph_bytes
+    _glyph_cache.clear()
+    _glyph_bytes = 0
 
 
 def _scaled_glyphs(target, s, x0, y0, scale, color):
@@ -68,6 +93,25 @@ def _palette(color):
     return p
 
 
+def _glyph(ch, scale):
+    global _glyph_bytes
+    key = ord(ch) * 16 + scale
+    m = _glyph_cache.get(key)
+    if m is None:
+        size = 8 * scale * scale          # ((8s + 7) // 8) * 8s bytes
+        if _glyph_bytes + size > _GLYPH_POOL:
+            _glyph_cache.clear()
+            _glyph_bytes = 0
+        mv = _pool_mv[_glyph_bytes:_glyph_bytes + size]
+        for i in range(size):
+            mv[i] = 0
+        m = framebuf.FrameBuffer(mv, 8 * scale, 8 * scale, framebuf.MONO_HLSB)
+        _scaled_glyphs(m, ch, 0, 0, scale, 1)
+        _glyph_cache[key] = m
+        _glyph_bytes += size
+    return m
+
+
 def text(fb, s, cx, cy, color, scale=1):
     """Draw text centred on (cx, cy) using the built-in 8x8 font, scaled."""
     x0 = cx - (len(s) * 8 * scale) // 2
@@ -78,18 +122,12 @@ def text(fb, s, cx, cy, color, scale=1):
     if color == 0:  # black can't go through the transparent-key palette
         _scaled_glyphs(fb, s, x0, y0, scale, 0)
         return
-    key = (s, scale)
-    m = _text_cache.get(key)
-    if m is None:
-        if len(_text_cache) >= _TEXT_CACHE_MAX:
-            _text_cache.clear()
-        w = len(s) * 8 * scale
-        h = 8 * scale
-        m = framebuf.FrameBuffer(bytearray(((w + 7) // 8) * h), w, h,
-                                 framebuf.MONO_HLSB)
-        _scaled_glyphs(m, s, 0, 0, scale, 1)
-        _text_cache[key] = m
-    fb.blit(m, x0, y0, 0, _palette(color))
+    pal = _palette(color)
+    step = 8 * scale
+    for ch in s:
+        if ch != " ":
+            fb.blit(_glyph(ch, scale), x0, y0, 0, pal)
+        x0 += step
 
 
 # ---------- shapes ----------
@@ -169,19 +207,20 @@ def _cap(fb, r_out, thick, deg, color):
 
 GAUGE_START = 135
 GAUGE_SWEEP = 270
+GAUGE_STEP = 6   # degrees per slice: ~40% faster than 3, edge error < 0.5 px
 
 
 def gauge(fb, r_out, thick, pct, color, track=DARK):
     """270-degree gauge with rounded ends, open at the bottom."""
     a0 = GAUGE_START
     a_end = GAUGE_START + GAUGE_SWEEP
-    arc(fb, CX, CY, r_out, thick, a0, a_end, track)
+    arc(fb, CX, CY, r_out, thick, a0, a_end, track, GAUGE_STEP)
     _cap(fb, r_out, thick, a0, track)
     _cap(fb, r_out, thick, a_end, track)
     pct = max(0.0, min(100.0, pct))
     if pct > 0.5:
         a1 = a0 + GAUGE_SWEEP * pct / 100
-        arc(fb, CX, CY, r_out, thick, a0, a1, color)
+        arc(fb, CX, CY, r_out, thick, a0, a1, color, GAUGE_STEP)
         _cap(fb, r_out, thick, a0, color)
         _cap(fb, r_out, thick, a1, color)
 

@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 *.mpy
+build/
 .venv/
 venv/
 .vscode/

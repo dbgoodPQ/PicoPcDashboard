@@ -42,6 +42,9 @@ class Countdown:
     def active(self):
         return self.state == RUNNING or self.state == PAUSED
 
+    def running(self):
+        return self.state == RUNNING
+
     def start(self):
         if self.state != PAUSED:
             if self.total_s <= 0:

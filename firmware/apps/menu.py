@@ -1,10 +1,21 @@
 # Root menu: apps arranged around the ring, rotate to pick, click to open.
+# Timers running in the background (Pomodoro, Timer, Stopwatch) are shown on
+# a small line in the centre, cycling every 2 s when several are active.
+
+import time
 
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui
 
 RING_R = 82
+TIMER_CYCLE_MS = 2000
+
+
+def _mmss(secs):
+    if secs >= 3600:
+        return "%dh%02d" % (secs // 3600, secs // 60 % 60)
+    return "%02d:%02d" % (secs // 60, secs % 60)
 
 
 class MenuApp(App):
@@ -25,6 +36,30 @@ class MenuApp(App):
                 self.ctx.apps.push(item)
         elif evt == LONG and not self.root:
             self.ctx.apps.pop()  # sub menu: back; the root menu ignores it
+
+    def _timer_line(self):
+        """(text, colour) for a timer running in the background, or None."""
+        c = self.ctx
+        lines = []
+        p = c.pomodoro
+        if p is not None and p.active():
+            lines.append(("%s %s" % (p.label(), _mmss((p.remaining_ms() + 999) // 1000)),
+                          p.color() if p.running() else ui.GREY))
+        t = c.countdown
+        if t is not None and t.active():
+            lines.append(("TIMER " + _mmss((t.remaining_ms() + 999) // 1000),
+                          ui.ORANGE if t.running() else ui.GREY))
+        s = c.stopwatch
+        if s is not None and s.active():
+            lines.append(("WATCH " + _mmss(s.elapsed_ms() // 1000),
+                          ui.YELLOW if s.running() else ui.GREY))
+        if not lines:
+            return None
+        return lines[(time.ticks_ms() // TIMER_CYCLE_MS) % len(lines)]
+
+    def frame_key(self):
+        return (self.sel, tuple(i.available() for i in self.items),
+                self._timer_line())
 
     def draw(self, fb):
         n = len(self.items)
@@ -58,3 +93,6 @@ class MenuApp(App):
         ui.text(fb, name, ui.CX, ui.CY - 4, ui.WHITE if ok else ui.GREY,
                 2 if len(name) <= 7 else 1)
         ui.text(fb, "click to open" if ok else "no PC", ui.CX, ui.CY + 18, ui.GREY)
+        line = self._timer_line()
+        if line:
+            ui.text(fb, line[0], ui.CX, ui.CY + 36, line[1])

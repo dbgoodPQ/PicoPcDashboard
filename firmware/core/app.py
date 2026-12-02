@@ -30,6 +30,12 @@ class App:
     def update(self, dt_ms):
         pass
 
+    def frame_key(self):
+        """Value describing what draw() would show. When it is the same as
+        last frame, the redraw is skipped (static screens then cost ~0 ms).
+        None = always redraw (animations)."""
+        return None
+
     def draw(self, fb):
         pass
 
@@ -37,6 +43,8 @@ class App:
 class AppManager:
     def __init__(self):
         self.stack = []
+        self._last_app = None   # app drawn last frame (for frame_key skipping)
+        self._last_key = None
 
     @property
     def top(self):
@@ -83,11 +91,17 @@ class AppManager:
         custom = getattr(top, "render", None)
         if custom:
             custom(display)
-        else:
-            fb = display.fb
-            fb.fill(0)
-            top.draw(fb)
-            display.show()
+            self._last_app = None
+            return
+        key = top.frame_key()
+        if key is not None and top is self._last_app and key == self._last_key:
+            return  # nothing visible changed
+        self._last_app = top
+        self._last_key = key
+        fb = display.fb
+        fb.fill(0)
+        top.draw(fb)
+        display.show()
 
 
 class Context:
@@ -101,6 +115,8 @@ class Context:
         self.apps = apps
         self.background = []   # objects with tick(), called every loop
         self.pomodoro = None   # PomodoroTimer, for the mini countdown elsewhere
+        self.countdown = None  # Countdown timer   } shown in the menu while
+        self.stopwatch = None  # Stopwatch         } they run in the background
 
     def apply_settings(self):
         self.encoder.reverse = bool(self.settings.get("enc_reverse"))

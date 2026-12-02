@@ -1,5 +1,6 @@
 # Settings: rotate = pick item, click = edit/confirm, rotate while editing
 # = change value, long press = back (saves).
+# "Scores" resets the Snake / Defender best scores: click, turn to YES, click.
 
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
@@ -14,7 +15,9 @@ ITEMS = (
     ("Long break", "pomo_long", "int", 5, 30, 5, "%d min"),
     ("Long after", "pomo_rounds", "int", 2, 6, 1, "%d focus"),
     ("Auto next", "pomo_auto", "bool", 0, 1, 1, ("Off", "On")),
+    ("Scores", None, "reset", 0, 1, 1, ("NO", "YES")),
 )
+SCORE_KEYS = ("snake_best", "defender_best")
 
 
 class SettingsApp(App):
@@ -26,9 +29,11 @@ class SettingsApp(App):
         super().__init__(ctx)
         self.sel = 0
         self.editing = False
+        self.confirm = 0   # reset item: 0 = NO, 1 = YES
 
     def enter(self):
         self.editing = False
+        self.confirm = 0
 
     def exit(self):
         self.ctx.settings.save()
@@ -39,6 +44,8 @@ class SettingsApp(App):
         if evt == ROTATE:
             if not self.editing:
                 self.sel = (self.sel + val) % len(ITEMS)
+            elif kind == "reset":
+                self.confirm = (self.confirm + val) % 2
             elif kind == "bool":
                 s.set(key, not s.get(key))
                 self.ctx.apply_settings()
@@ -47,15 +54,34 @@ class SettingsApp(App):
                 self.ctx.apply_settings()
         elif evt == CLICK:
             self.editing = not self.editing
-            if not self.editing:
+            if kind == "reset":
+                if not self.editing and self.confirm:
+                    for k in SCORE_KEYS:
+                        s.set(k, 0)
+                    s.save()
+                self.confirm = 0
+            elif not self.editing:
                 s.save()
         elif evt == LONG:
             self.ctx.apps.pop()
 
+    def frame_key(self):
+        key = ITEMS[self.sel][1]
+        v = self.ctx.settings.get(key) if key else self._scores()
+        return (self.sel, self.editing, self.confirm, v)
+
+    def _scores(self):
+        g = self.ctx.settings.get
+        return "Snake %d  Def %d" % (g("snake_best"), g("defender_best"))
+
     def draw(self, fb):
         label, key, kind, lo, hi, step, choices = ITEMS[self.sel]
-        v = self.ctx.settings.get(key)
         accent = ui.YELLOW if self.editing else ui.WHITE
+        if kind == "reset":
+            self._draw_reset(fb, label, choices, accent)
+            ui.page_dots(fb, len(ITEMS), self.sel)
+            return
+        v = self.ctx.settings.get(key)
 
         if kind == "int":
             pct = (v - lo) * 100 / (hi - lo)
@@ -72,3 +98,18 @@ class SettingsApp(App):
         ui.text(fb, "click: done" if self.editing else "click: edit",
                 ui.CX, ui.CY + 46, ui.GREY)
         ui.page_dots(fb, len(ITEMS), self.sel)
+
+    def _draw_reset(self, fb, label, choices, accent):
+        ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360,
+               ui.RED if self.editing else ui.DARK, 6)
+        ui.text(fb, "SETTINGS", ui.CX, 40, ui.GREY)
+        ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)
+        if self.editing:
+            ui.text(fb, "reset best?", ui.CX, ui.CY - 2, ui.GREY)
+            ui.text(fb, choices[self.confirm], ui.CX, ui.CY + 18,
+                    ui.RED if self.confirm else accent, 3)
+            ui.text(fb, "turn + click", ui.CX, ui.CY + 46, ui.GREY)
+        else:
+            ui.text(fb, "best", ui.CX, ui.CY - 2, ui.GREY)
+            ui.text(fb, self._scores(), ui.CX, ui.CY + 12, ui.WHITE)
+            ui.text(fb, "click: reset", ui.CX, ui.CY + 46, ui.GREY)

@@ -8,32 +8,43 @@ import config
 
 machine.freq(config.CPU_FREQ)
 
-from drivers.gc9a01 import GC9A01
+display = None
 
-# Create the display first so its 115 KB framebuffer gets a contiguous block.
-display = GC9A01(config.DISPLAY_SPI_ID, config.DISPLAY_SCK, config.DISPLAY_MOSI,
-                 config.DISPLAY_CS, config.DISPLAY_DC, config.DISPLAY_RST,
-                 bl=config.DISPLAY_BL, baudrate=config.DISPLAY_BAUD,
-                 rotation=config.DISPLAY_ROTATION, bgr=config.DISPLAY_BGR,
-                 miso=config.DISPLAY_MISO)
-gc.collect()
 
-from drivers.encoder import Encoder
-from core.serial_link import SerialLink
-from core.settings import Settings
-from core.app import AppManager, Context
-from core import ui
-from apps.menu import MenuApp
-from apps.stats import StatsApp
-from apps.settings_app import SettingsApp
-from apps.games import GamesApp
-from apps.pomodoro import PomodoroApp
-from apps.stopwatch import StopwatchApp
-from apps.countdown import CountdownApp
-from apps.tools import ToolsApp
+def init_display():
+    """Create the display first so its 115 KB framebuffer gets a contiguous block."""
+    global display
+    from drivers.gc9a01 import GC9A01
+    display = GC9A01(config.DISPLAY_SPI_ID, config.DISPLAY_SCK, config.DISPLAY_MOSI,
+                     config.DISPLAY_CS, config.DISPLAY_DC, config.DISPLAY_RST,
+                     bl=config.DISPLAY_BL, baudrate=config.DISPLAY_BAUD,
+                     rotation=config.DISPLAY_ROTATION, bgr=config.DISPLAY_BGR,
+                     miso=config.DISPLAY_MISO)
+    gc.collect()
+
+
+def _load(module, name):
+    """from module import name, then collect: keeps the heap tidy while booting."""
+    obj = getattr(__import__(module, None, None, (name,)), name)
+    gc.collect()
+    return obj
 
 
 def build():
+    Encoder = _load("drivers.encoder", "Encoder")
+    SerialLink = _load("core.serial_link", "SerialLink")
+    Settings = _load("core.settings", "Settings")
+    AppManager = _load("core.app", "AppManager")
+    Context = _load("core.app", "Context")
+    MenuApp = _load("apps.menu", "MenuApp")
+    StatsApp = _load("apps.stats", "StatsApp")
+    SettingsApp = _load("apps.settings_app", "SettingsApp")
+    GamesApp = _load("apps.games", "GamesApp")
+    PomodoroApp = _load("apps.pomodoro", "PomodoroApp")
+    StopwatchApp = _load("apps.stopwatch", "StopwatchApp")
+    CountdownApp = _load("apps.countdown", "CountdownApp")
+    ToolsApp = _load("apps.tools", "ToolsApp")
+
     settings = Settings(config.DEFAULT_SETTINGS)
     encoder = Encoder(config.ENC_CLK, config.ENC_DT, config.ENC_SW,
                       steps_per_detent=config.ENC_STEPS_PER_DETENT,
@@ -48,7 +59,10 @@ def build():
     ctx.pomodoro = pomodoro.timer
     ctx.background.append(pomodoro)
     countdown = CountdownApp(ctx)
+    ctx.countdown = countdown.timer
     ctx.background.append(countdown)  # alert when it reaches zero
+    stopwatch = StopwatchApp(ctx)
+    ctx.stopwatch = stopwatch.sw
 
     stats = StatsApp(ctx)
     ctx.background.append(stats)  # records disk / network history
@@ -57,7 +71,7 @@ def build():
         stats,
         GamesApp(ctx),
         pomodoro,
-        StopwatchApp(ctx),
+        stopwatch,
         countdown,
         ToolsApp(ctx),
         SettingsApp(ctx),
@@ -66,45 +80,127 @@ def build():
     return ctx
 
 
+GC_MIN_SPARE_MS = 12   # collect garbage when at least this much frame time is left
+
+
 def run():
+    from core import ui
     ctx = build()
     gc.collect()
     print("pico-dash ready, free mem", gc.mem_free())
     frame_ms = 1000 // config.FPS
+    perf = getattr(config, "DEBUG_PERF", False)
+    p_n = p_sum = p_max = 0
+    p_t = time.ticks_ms()
     last = time.ticks_ms()
     while True:
         now = time.ticks_ms()
         dt = time.ticks_diff(now, last)
         last = now
 
-        ctx.link.poll()
-        for task in ctx.background:
-            task.tick()
-        for evt, val in ctx.encoder.poll():
-            ctx.apps.on_event(evt, val)
-        ctx.apps.update(dt)
+        try:
+            step(ctx, dt)
+        except MemoryError:
+            # Heap too fragmented for one allocation: drop caches, collect
+            # and skip this frame instead of crashing.
+            ui.clear_caches()
+            gc.collect()
 
-        ctx.apps.render(display)
+        busy = time.ticks_diff(time.ticks_ms(), now)
+        if perf:
+            p_n += 1
+            p_sum += busy
+            p_max = max(p_max, busy)
+            if time.ticks_diff(now, p_t) >= 2000:
+                gc.collect()
+                print("perf app=%s avg=%dms max=%dms free=%d" % (
+                    ctx.apps.top.name, p_sum // p_n, p_max, gc.mem_free()))
+                p_n = p_sum = p_max = 0
+                p_t = now
 
-        spare = frame_ms - time.ticks_diff(time.ticks_ms(), now)
+        spare = frame_ms - busy
+        if spare > GC_MIN_SPARE_MS:
+            # tidy the heap while idle so garbage never piles up between
+            # long-lived allocations (less fragmentation)
+            gc.collect()
+            spare = frame_ms - time.ticks_diff(time.ticks_ms(), now)
         if spare > 0:
             time.sleep_ms(spare)
 
 
+def step(ctx, dt):
+    """One frame: input, background tasks, simulation, drawing."""
+    ctx.link.poll()
+    for task in ctx.background:
+        task.tick()
+    for evt, val in ctx.encoder.poll():
+        ctx.apps.on_event(evt, val)
+    ctx.apps.update(dt)
+    ctx.apps.render(display)
+
+
+ERROR_LOG = "error.log"
+ERROR_LOG_MAX = 4096
+RESTART_AFTER_MS = 15000
+
+
+def log_error(e):
+    """Append the traceback to error.log (kept small) for later inspection."""
+    try:
+        import io
+        import os
+        buf = io.StringIO()
+        sys.print_exception(e, buf)
+        try:
+            if os.stat(ERROR_LOG)[6] > ERROR_LOG_MAX:
+                os.remove(ERROR_LOG)
+        except OSError:
+            pass
+        with open(ERROR_LOG, "a") as f:
+            f.write("--- uptime %d s\n" % (time.ticks_ms() // 1000))
+            f.write(buf.getvalue())
+    except Exception:
+        pass
+
+
 def show_error(e):
+    if display is None:  # failed before the screen was set up
+        return
+    from core import ui
     fb = display.fb
     fb.fill(0)
-    ui.text(fb, "ERROR", ui.CX, 60, ui.RED, 2)
+    ui.text(fb, "ERROR", ui.CX, 50, ui.RED, 2)
     msg = "%s" % e
-    for i in range(0, min(len(msg), 108), 18):
-        ui.text(fb, msg[i:i + 18], ui.CX, 90 + (i // 18) * 12, ui.WHITE)
+    for i in range(0, min(len(msg), 90), 18):
+        ui.text(fb, msg[i:i + 18], ui.CX, 80 + (i // 18) * 12, ui.WHITE)
+    ui.text(fb, "click: restart", ui.CX, 170, ui.GREY)
+    ui.text(fb, "(auto in 15 s)", ui.CX, 184, ui.GREY)
     display.show()
 
 
-try:
-    run()
-except KeyboardInterrupt:
-    pass  # Ctrl-C from mpremote/Thonny -> drop to REPL
-except Exception as e:
-    sys.print_exception(e)
-    show_error(e)
+def wait_and_restart():
+    sw = machine.Pin(config.ENC_SW, machine.Pin.IN, machine.Pin.PULL_UP)
+    t0 = time.ticks_ms()
+    while sw.value() == 0:  # still held from before: wait for release
+        time.sleep_ms(10)
+    while time.ticks_diff(time.ticks_ms(), t0) < RESTART_AFTER_MS:
+        if sw.value() == 0:
+            break
+        time.sleep_ms(20)
+    machine.reset()
+
+
+if __name__ == "__main__":  # importable (e.g. by a test) without starting
+    try:
+        init_display()
+        run()
+    except KeyboardInterrupt:
+        pass  # Ctrl-C from mpremote/Thonny -> drop to REPL
+    except Exception as e:  # includes MemoryError while loading the apps
+        sys.print_exception(e)
+        log_error(e)
+        try:
+            show_error(e)
+        except Exception:
+            pass
+        wait_and_restart()

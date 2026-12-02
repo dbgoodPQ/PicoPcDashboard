@@ -16,7 +16,10 @@ class SerialLink:
         self.data = {}
         self.last_rx = None
         self.rx_count = 0
-        self._buf = []
+        # fixed buffer allocated once: a growing list of characters needed a
+        # 1 KB block mid-run, which failed on a fragmented heap
+        self._line = bytearray(self.MAX_LINE)
+        self._n = 0
         self._poll = select.poll()
         self._poll.register(sys.stdin, select.POLLIN)
 
@@ -26,13 +29,16 @@ class SerialLink:
             ch = sys.stdin.read(1)
             n += 1
             if ch == "\n":
-                self._handle("".join(self._buf))
-                self._buf = []
+                if 0 < self._n <= self.MAX_LINE:
+                    self._handle(self._line[:self._n].decode())
+                self._n = 0
             elif ch != "\r":
-                if len(self._buf) < self.MAX_LINE:
-                    self._buf.append(ch)
+                c = ord(ch)
+                if self._n < self.MAX_LINE and c < 128:
+                    self._line[self._n] = c
+                    self._n += 1
                 else:
-                    self._buf = []  # garbage / overflow: drop line
+                    self._n = self.MAX_LINE + 1  # overflow / non-ASCII: drop line
 
     def _handle(self, line):
         line = line.strip()

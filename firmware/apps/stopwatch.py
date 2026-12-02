@@ -45,6 +45,9 @@ class Stopwatch:
     def active(self):
         return self.state != IDLE
 
+    def running(self):
+        return self.state == RUNNING
+
 
 class StopwatchApp(App):
     name = "Stopwatch"

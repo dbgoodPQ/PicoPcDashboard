@@ -16,8 +16,8 @@ import random
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
+from core.ui import D2R as _D2R, ang_diff as _diff, clamp as _clamp
 
-_D2R = 0.017453292519943
 CX = ui.CX
 CY = ui.CY
 
@@ -49,15 +49,6 @@ NET_C = ui.rgb(55, 55, 55)
 
 READY, PLAY, POINT, PAUSED, OVER = range(5)
 YOU, CPU = 0, 1
-
-
-def _diff(a, b):
-    """Signed smallest angle a - b in degrees, -180..180."""
-    return (a - b + 180) % 360 - 180
-
-
-def _clamp(v, lo, hi):
-    return lo if v < lo else hi if v > hi else v
 
 
 class PongApp(App):
