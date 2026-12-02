@@ -33,11 +33,12 @@ LAVA_TOP_C = ui.rgb(255, 210, 0)
 class Track:
     def __init__(self, name, r0, gravity, laps, dunes, ramps, spikes,
                  core_c, soil_c, top_c, rock_c, grip=1.0, medals=(0, 0, 0),
-                 mud=(), boosts=(), pits=(), shapes=(), gaps=(), land_tol=1.0):
+                 mud=(), boosts=(), pits=(), shapes=(), gaps=(), land_tol=1.0, drag=0.0):
         self.name = name
         self.r0 = r0
         self.g = gravity
         self.grip = grip          # 1 = normal; lower = ice (slow to change speed)
+        self.drag = drag          # ground drag per px/s (sand)
         self.land_tol = land_tol  # x the landing angle limits (ice: stricter)
         self.medals = medals      # gold / silver / bronze target times, s
         self.laps = laps
@@ -160,7 +161,7 @@ SPIKE_CLEAR_S = 0.4
 def desert(spikes=True):
     # three ramps and a tabletop (clear it flat out, land on the far slope)
     return Track(
-        "DESERT", r0=60, gravity=260.0, laps=5,
+        "DESERT", r0=60, gravity=260.0, laps=5, drag=0.35,
         dunes=((7, 3, 0.4), (4, 7, 1.9), (2, 13, 0.7)),
         # (start angle, length in degrees, height in px)
         ramps=((318, 13, 9), (20, 10, 7), (215, 12, 9)),
@@ -277,11 +278,11 @@ VOLCANO_SPIKES = ()
 VOLCANO_GAPS = ((72, 10, 6),)
 VOLCANO_PITS = ((20, 8, 5), (158, 8, 5))
 VOLCANO_BOOSTS = (52, 136)
-MEDALS_DESERT = (36.0, 42.0, 50.0)
-MEDALS_MOON = (34.0, 40.0, 47.5)
-MEDALS_ICE = (31.0, 36.5, 43.0)
-MEDALS_JUNGLE = (37.0, 43.5, 51.5)
-MEDALS_VOLCANO = (26.5, 31.5, 37.0)
+MEDALS_DESERT = (44.5, 52.0, 61.5)
+MEDALS_MOON = (36.5, 43.0, 51.0)
+MEDALS_ICE = (56.5, 66.0, 78.5)
+MEDALS_JUNGLE = (40.0, 47.0, 55.5)
+MEDALS_VOLCANO = (33.0, 38.5, 46.0)
 
 # the planets in unlock order: (name, builder)
 PLANETS = (("DESERT", desert), ("MOON", moon), ("ICE", ice),

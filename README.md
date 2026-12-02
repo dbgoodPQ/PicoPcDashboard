@@ -25,8 +25,9 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 10b-1 | Orbit OffRoad: planet select, Moon (low gravity) + Ice (low grip), medals (difficulty bonus) + unlocks per difficulty, pause / quit race, nose-dive off ledges | ✅ tested on hardware |
 | 10b-2 | Orbit OffRoad: ramp / jump nose-up kick (lean to land), mud (slows you), boost pads, lava pits, Jungle + Volcano (heavy gravity) planets | ✅ tested on hardware |
 | 10b-2b | Orbit OffRoad: a signature hill per planet (tabletop, kickers, step-down, whoops, lava gap), momentum carries you off crests, speed cap | ✅ tested on hardware |
-| 10b-3 | Orbit OffRoad: coins (once per race, kept for the garage) | planned |
-| 10c | Orbit OffRoad: garage upgrades, results screen, effects | planned |
+| 11a | Orbit OffRoad: gas pedal (engine power, hills cost speed), brakes, sand / mud drag, late engine on ice, harder landings, engine heat (overheat = stall), speed / gas / heat HUD | ✅ tested on hardware |
+| 11b | Orbit OffRoad: speed traps on every planet (full gas fails, slow down for them) | in progress |
+| 11c | Orbit OffRoad: race against 4 ghost trucks (3 laps, places instead of medals) | planned |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -52,14 +53,19 @@ Rotate = move / change · Click = select · Long press = back
 Long press goes back one level: game or tool -> its sub menu -> main menu.
 Games pause when you leave them.
 
-Orbit OffRoad: on the ground, rotate = cruise control (clockwise faster,
-anticlockwise slower / reverse) and click = jump; in the air, rotate = lean the
-truck (match the ground's slope to land: perfect landings give a speed boost,
-bad ones crash and cost time). Ramps and jumps kick the nose up (more when
-faster or steeper): lean forward to land. During the 3-2-1 countdown you can dial in a speed.
+Orbit OffRoad: on the ground, rotate = gas pedal (clockwise more gas,
+anticlockwise less, below 0 = brake; it stays where you leave it) and click =
+jump; in the air, rotate = lean the truck (match the ground's slope to land:
+perfect landings keep your speed, ok / rough ones lose some, bad ones crash
+and cost time). The gas is engine power, not a speed: hills slow you down
+unless you give more gas, downhills speed you up, sand and mud drag. Gas 5-6
+heats the engine, gas 4 or less cools it; overheated it stalls for 2 s. The
+HUD shows your speed (green bar), the gas (white tick) and the engine heat
+(thin bar). Ramps and jumps kick the nose up (more when faster or steeper):
+lean forward to land. During the 3-2-1 countdown you can set the gas.
 Rock spikes and lava pits must be jumped (touching lava is a crash); mud (dark
 brown) slows you down unless you hop over it; boost pads (cyan) give a burst
-of extra speed. Rolling slowly off a ramp edge tips the truck nose-down: lean
+of extra power. Rolling slowly off a ramp edge tips the truck nose-down: lean
 back or crash. Planets: Desert (tabletop: clear it flat out), Moon (low
 gravity, two big kickers), Ice (low grip, step-down onto a downhill, cleaner
 landings), Jungle (whoops, mud), Volcano (heavy gravity, lava pits, a ramp

@@ -14,14 +14,28 @@ import math
 from core.ui import D2R, clamp, ang_diff
 from apps.offroad.tracks import MUD, BOOST, LAVA
 
-SPEED_STEP = 16.0      # px/s per cruise level
-LEVEL_MIN = -2         # reverse levels
+# Gas pedal: the knob sets `level` (0..LEVEL_MAX = gas, below 0 = brake)
+# and it stays where you leave it. The gas is engine power, not a speed:
+# the truck settles where power and drag balance (full gas ~96 px/s on the
+# flat). Like a real engine it pulls hard when slow (crawls up any hill)
+# but has little to spare when fast: a hill takes speed away and you get it
+# back by giving more gas. Downhills speed you up, mud and sand drag.
+SPEED_STEP = 16.0      # px/s: LEVEL_MAX x this = full gas speed on the flat
+LEVEL_MIN = -2         # brake levels (no reverse)
 LEVEL_MAX = 6
-ENGINE = 170.0         # max acceleration toward the cruise speed, px/s^2
-BRAKE = 220.0          # max deceleration toward the cruise speed
-CRUISE_GAIN = 4.0      # how hard the engine chases the cruise speed
+AIR_K = 1.5            # drag per px/s of speed (everywhere)
+ROLL = 10.0            # rolling friction, px/s^2
+ENGINE_MAX = 240.0     # full gas force when slow, px/s^2 (x grip: ice spins)
+POWER = LEVEL_MAX * SPEED_STEP * (LEVEL_MAX * SPEED_STEP * AIR_K + ROLL)
+                       # full gas power: force x speed (balances drag at top)
+# share of the power per gas level, so each click adds SPEED_STEP on the flat
+GAS_POWER = (0.0, 0.142, 0.242, 0.342, 0.459, 0.703, 1.0)
+BRAKE = 240.0          # full brake (level LEVEL_MIN), px/s^2
+MUD_K = 4.2            # extra drag per px/s in mud: ~40 px/s at full gas
+GAS_LAG = 0.8          # s x (1 - grip): on ice the engine answers late
+V_MAX = 150.0          # px/s, safety limit on the ground
 SLIDE_S = 1.0          # s of sliding after a landing, x (1 - grip): on ice
-                       # the cruise control only grips again after this
+                       # the wheels only grip again after this
 JUMP_BASE = 50.0       # outward speed added by a jump, px/s ...
 JUMP_SPEED = 0.6       # ... plus this x the truck's speed: fast = long jump
 JUMP_BUFFER = 0.25     # s: a click this long before touching down jumps
@@ -45,19 +59,18 @@ LEDGE_VT = 30.0        # px/s: at least this forward speed off a ledge, so
                        # the truck clears the drop instead of sliding down it
 
 # Difficulty: name, gyro (auto-levelling in the air, degrees/s toward the
-# landing slope; the player's lean adds on top), landing angle limits
+# landing slope; the player's lean adds on top; Easy only), landing angle limits
 # (perfect / ok / rough, degrees; beyond rough = crash), landing indicator,
-# ramp / jump kick strength (x KICK_DEG)
+# ramp / jump kick strength (x KICK_DEG), engine heating (x HEAT_RATE)
 DIFFS = (
-    ("EASY", 60.0, 15, 35, 65, True, 0.6),
-    ("NORMAL", 10.0, 10, 20, 35, True, 1.0),
-    ("HARD", 0.0, 8, 20, 35, False, 1.0),
+    ("EASY", 40.0, 12, 25, 50, True, 0.6, 0.7),
+    ("NORMAL", 0.0, 8, 16, 30, False, 1.0, 1.0),
+    ("HARD", 0.0, 6, 14, 28, False, 1.0, 1.25),
 )
 NORMAL = 1
 
-V_CAP = 112.0          # px/s: never faster on the ground (except on a boost)
-PERFECT_BOOST = 1.12   # speed x on a perfect landing
-ROUGH_KEEP = 0.45      # speed x on a rough landing
+OK_KEEP = 0.8          # speed x on an ok landing (perfect keeps it all)
+ROUGH_KEEP = 0.5       # speed x on a rough landing
 
 CRASH_MS = 1000        # tumbling before the respawn
 RESPAWN_BACK = 18      # degrees back from the crash point
@@ -67,12 +80,15 @@ CREST_K = 2.0          # takeoff when the ground bends this x faster than
 FACE_PX = 2.0          # px: flying this far into the ground = hit a face
 LAVA_BACK = 30         # degrees back from a lava pit: room to speed up
 
-MUD_V = 32.0           # px/s: mud pulls your speed down to this...
-MUD_DRAG = 400.0       # ...this hard (px/s^2)...
-MUD_AFTER = 0.6        # ...and for this long after leaving it (s)
-BOOST_X = 1.4          # boost pad: cruise speed x this...
-BOOST_S = 1.5          # ...for this long (s)
-BOOST_ENGINE = 2.0     # engine x this while boosting
+BOOST_S = 1.0          # boost pad: this long (s)...
+BOOST_ENGINE = 1.6     # ...the engine has this x full power
+
+# Engine heat (0..1): high gas heats the engine, low gas cools it. At 1 it
+# overheats and stalls (no power) for STALL_S, then restarts at HEAT_RESTART.
+# Per second, by pedal level LEVEL_MIN..LEVEL_MAX (heating x difficulty):
+HEAT_RATE = (-0.25, -0.25, -0.25, -0.25, -0.2, -0.15, -0.1, 0.04, 0.14)
+STALL_S = 2.0
+HEAT_RESTART = 0.5
 
 GROUND, AIR, CRASHED = range(3)
 
@@ -83,12 +99,14 @@ class Truck:
     def __init__(self, track, angle, diff=NORMAL):
         self.track = track
         (self.diff_name, self.gyro, self.perfect, self.ok, self.rough,
-         self.indicator, self.kick) = DIFFS[diff]
+         self.indicator, self.kick, self.heat_k) = DIFFS[diff]
         k = track.land_tol          # slippery planets: cleaner landings
         self.perfect *= k
         self.ok *= k
         self.rough *= k
-        self.level = 0          # cruise control level
+        self.level = 0          # gas pedal (below 0 = brake)
+        self.heat = 0.0         # engine heat 0..1 (1 = overheated)
+        self.stall = 0.0        # s the overheated engine is still off
         self.respawn(angle)
         self.progress = 0.0     # degrees driven, unwrapped (laps = /360)
         self.last_land = LAND_NONE   # set on each landing, read by the game
@@ -105,7 +123,7 @@ class Truck:
         self.slide = 0.0
         self.tip = 0.0
         self.spin = 0.0         # deg/s nose-up from a ramp kick (fades)
-        self.mud = 0.0          # s of mud drag left
+        self.gas = 0.0          # what the engine gives (lags on ice)
         self.boost = 0.0        # s of boost left
         self.land_a = self.a
         self.land_slope = self.tilt
@@ -120,7 +138,7 @@ class Truck:
             self.tilt = clamp(self.tilt - steps * LEAN_STEP, -180, 180)
 
     def set_level(self, steps):
-        """Cruise level change that also works in the air (countdown)."""
+        """Gas pedal change that also works in the air (countdown)."""
         self.level = clamp(self.level + steps, LEVEL_MIN, LEVEL_MAX)
 
     def jump(self):
@@ -150,10 +168,18 @@ class Truck:
                 return ang_diff(self.a, a_crash)
             return 0.0
 
-        if self.mud > 0:
-            self.mud -= h
         if self.boost > 0:
             self.boost -= h
+        # engine heat (also in the air: the engine keeps running)
+        if self.stall > 0:
+            self.stall -= h
+            self.heat -= (1 - HEAT_RESTART) / STALL_S * h
+        else:
+            r = HEAT_RATE[self.level - LEVEL_MIN]
+            self.heat = max(0.0, self.heat + r * (self.heat_k if r > 0 else 1) * h)
+            if self.heat >= 1:
+                self.heat = 1.0
+                self.stall = STALL_S
         if self.state == GROUND:
             kd = tr.kind_at(self.a)
             # (a pit's first slice is still its near rim: on the ground
@@ -161,41 +187,45 @@ class Truck:
             if kd == LAVA and tr.kind_at(self.a - 1) == LAVA:
                 self._crash()
                 return 0.0
-            if kd == MUD:
-                self.mud = MUD_AFTER
-            elif kd == BOOST:
+            if kd == BOOST:
                 self.boost = BOOST_S
             s = tr.ground_slope(self.a)
-            target = self.level * SPEED_STEP if engine_on else 0.0
-            engine = ENGINE
-            if self.boost > 0 and target > 0:
-                target *= BOOST_X
-                engine *= BOOST_ENGINE
             pull = tr.g * math.sin(s * D2R)        # gravity along the slope
-            # cruise control: hold the speed, pushing harder uphill (up to
-            # the engine's limit) and braking downhill. Low grip (ice):
-            # speed changes slowly, and not at all while sliding.
-            if self.slide > 0:
-                self.slide -= h
-                chase = 0.0
+            # the engine follows the pedal, late on ice
+            want = self.level if engine_on else 0
+            if self.stall > 0:                     # overheated: brakes only
+                want = min(want, 0)
+            lag = GAS_LAG * (1 - tr.grip)
+            if lag > 0:
+                self.gas += (want - self.gas) * min(1.0, h / lag)
             else:
-                chase = (target - self.v) * CRUISE_GAIN * tr.grip
-            # weak engine / brakes on low grip: you speed up downhill and
-            # slow down uphill whatever the cruise control wants
-            lim = (1 + tr.grip) / 2
-            if tr.g > TIP_G:            # heavy gravity: a stronger engine,
-                lim *= tr.g / TIP_G     # so every hill can still be climbed
-            acc = clamp(chase + pull, -BRAKE * lim, engine * lim)
-            acc -= pull
-            self.v += acc * h
-            if self.boost <= 0 and abs(self.v) > V_CAP:
-                self.v = V_CAP if self.v > 0 else -V_CAP
-            if self.mud > 0 and abs(self.v) > MUD_V:     # stuck in the mud
-                drop = MUD_DRAG * h
-                if self.v > 0:
-                    self.v = max(MUD_V, self.v - drop)
-                else:
-                    self.v = min(-MUD_V, self.v + drop)
+                self.gas = want
+            v = self.v
+            grip = (1 + tr.grip) / 2               # ice: wheels spin / slide
+            if self.slide > 0:                     # just landed on ice
+                self.slide -= h
+                force = 0.0
+                brake = 0.0
+            else:
+                gas = max(0.0, self.gas)           # (fractional while it lags)
+                i = min(int(gas), LEVEL_MAX - 1)
+                gas = GAS_POWER[i] + (GAS_POWER[i + 1] - GAS_POWER[i]) * (gas - i)
+                k = BOOST_ENGINE if self.boost > 0 and gas > 0 else 1.0
+                force = gas * k * min(ENGINE_MAX * grip, POWER / max(1.0, abs(v)))
+                brake = BRAKE * grip * max(0.0, -self.gas) / -LEVEL_MIN
+            drag = tr.drag + (MUD_K if kd == MUD else 0.0)
+            if self.slide <= 0:                    # (a slide keeps its speed)
+                drag += AIR_K
+            v += (force - pull - drag * v) * h
+            # friction and brakes slow you down but never push you back
+            fr = (ROLL + brake) * h
+            if v > fr:
+                v -= fr
+            elif v < -fr:
+                v += fr
+            else:
+                v = 0.0
+            self.v = clamp(v, -V_MAX, V_MAX)
             # move as a free body from the ground along the slope...
             vt = self.v * math.cos(s * D2R)
             vr = self.v * math.sin(s * D2R)
@@ -361,14 +391,14 @@ class Truck:
             self._crash()
             return
         if grade == LAND_PERFECT:
-            v *= PERFECT_BOOST
             self.last_land = LAND_PERFECT
         elif grade == LAND_OK:
+            v *= OK_KEEP
             self.last_land = LAND_OK
         else:
             v *= ROUGH_KEEP
             self.last_land = LAND_ROUGH
-        self.v = clamp(v, -V_CAP, V_CAP)
+        self.v = clamp(v, -V_MAX, V_MAX)
         self.tilt = s
         self.state = GROUND
         self.slide = SLIDE_S * (1 - self.track.grip)

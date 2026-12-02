@@ -4,16 +4,22 @@
 #                planet unlocks the next one)
 # Difficulty:    rotate = Easy / Normal / Hard, click = start,
 #                long press = back to the planets
-# On the ground: rotate = cruise control (clockwise faster, anticlockwise
-#                slower / reverse), click = jump
+# On the ground: rotate = gas pedal, it stays where you leave it
+#                (clockwise more gas, anticlockwise less, below 0 = brake).
+#                Hills slow you down, downhills speed you up, mud and sand
+#                drag, on ice the engine answers late. Click = jump.
+#                High gas heats the engine (gas 5-6), low gas cools it;
+#                overheated it stalls for 2 s. HUD: green bar = speed,
+#                white tick = gas, thin bar = engine heat.
 # In the air:    rotate = lean the truck (match the slope to land well)
 # Long press in a race = pause (click = resume, long press again = quit the
 # race, back to the planets). Long press on the planets = leave the game.
 #
-# Landing angle: perfect = speed boost, ok, rough = lose speed, crash =
-# tumble and restart a little way back (costs time). Rock spikes are walls:
-# jump them or crash. Easy / Normal auto-level the truck a little in the
-# air and colour the wheels with how the landing would go; Hard does not.
+# Landing angle: perfect = keep your speed, ok = lose some, rough = lose
+# half, crash = tumble and restart a little way back (costs time). Rock
+# spikes are walls: jump them or crash. Easy auto-levels the truck a little
+# in the air and colours the wheels with how the landing would go; Normal
+# and Hard do not (Hard is the strictest).
 #
 # Medals: bronze / silver / gold target times per planet. The difficulty
 # adjusts the time they are judged on: Easy +10 %, Hard -10 %.
@@ -48,6 +54,9 @@ FEEDBACK_MS = 900
 HUD_W, HUD_H = 96, 48
 HUD_RECT = (CX - HUD_W // 2, CY - HUD_H // 2, HUD_W, HUD_H)
 HUD_R = 54                  # radius the HUD rectangle reaches
+SPEED_SEGS = 9              # speed bar segments (x SPEED_STEP px/s)
+HEAT_W = SPEED_SEGS * 8 - 2   # heat bar width, px
+HEAT_BLINK = 0.85           # the heat bar blinks from here on
 
 # truck colours
 BODY_C = ui.rgb(230, 60, 40)
@@ -212,7 +221,7 @@ class OffRoadApp(App):
     def _new_race(self):
         self.truck = P.Truck(self.track, tracks.START, self.diff)
         self.race_ms = 0
-        self._speed_mark = 0
+        self._speed_seg = 0
         self.lap = 1
         self.laps = []             # lap split times, ms
         self._lap_start = 0
@@ -309,10 +318,13 @@ class OffRoadApp(App):
         h = dt / 1000 / SUBSTEPS
         for _ in range(SUBSTEPS):
             t.last_land = P.LAND_NONE
+            stalled = t.stall > 0
             t.progress += t.step(h)
             if t.last_land in LAND_TEXT:
                 txt, c = LAND_TEXT[t.last_land]
                 self._feedback = (txt, c, FEEDBACK_MS)
+            if t.stall > 0 and not stalled:
+                self._feedback = ("OVERHEAT!", ui.RED, int(P.STALL_S * 1000))
         if self._feedback:
             txt, c, ms = self._feedback
             ms -= dt
@@ -485,44 +497,55 @@ class OffRoadApp(App):
     def _hud_content(self):
         st = self.state
         t = self.truck
+        # speed bar in segments of SPEED_STEP; in the air the speed along
+        # the ground is not known, keep the last
+        if t.state == P.GROUND:
+            self._speed_seg = int(abs(t.v) / P.SPEED_STEP + 0.5)
+        seg = getattr(self, "_speed_seg", 0)
+        heat = int(t.heat * HEAT_W + 0.5)
+        hot = t.stall > 0 or t.heat >= HEAT_BLINK
+        blink = hot and (self.race_ms // 150) % 2 == 0
         if st == COUNT:
             n = (self.count_ms + 999) // 1000
-            return ("SET SPEED", ui.GREY, "%d" % n, ui.WHITE, t.level, 0)
+            return ("SET GAS", ui.GREY, "%d" % n, ui.WHITE, t.level, 0, heat, False)
         if self._feedback:
             line1, c1 = self._feedback[0], self._feedback[1]
         else:
             line1, c1 = "LAP %d/%d" % (min(self.lap, self.track.laps),
                                        self.track.laps), ui.GREY
-        # actual speed in half cruise levels (the mark under the bar); in
-        # the air the speed along the ground is not known, keep the last
-        if t.state == P.GROUND:
-            self._speed_mark = int(round(t.v / P.SPEED_STEP * 2))
-        return (line1, c1, fmt_time(self.race_ms), ui.WHITE, t.level,
-                getattr(self, "_speed_mark", 0))
+        return (line1, c1, fmt_time(self.race_ms), ui.WHITE, t.level, seg,
+                heat, blink)
 
     def _draw_hud(self, fb, content):
-        line1, c1, line2, c2, level, mark = content
+        line1, c1, line2, c2, level, seg, heat, blink = content
         x, y, w, h = HUD_RECT
         fb.fill_rect(x, y, w, h, self.track.core_c)
         ui.text(fb, line1, CX, CY - 16, c1)
-        ui.text(fb, line2, CX, CY + 1, c2, 2)
-        # cruise control bar: one segment per level, reverse in red
-        n = P.LEVEL_MAX - P.LEVEL_MIN + 1
-        x0 = CX - n * 4
-        for i in range(n):
-            lv = P.LEVEL_MIN + i
-            if lv == 0:
-                c = ui.WHITE
-            elif lv < 0:
-                c = ui.RED if level <= lv else ui.DARK
-            else:
-                c = ui.GREEN if level >= lv else ui.DARK
-            fb.fill_rect(x0 + i * 8, CY + 15, 6, 5, c)
-        # white mark under the bar: the actual speed (on ice it drifts away
-        # from the cruise speed)
-        mx = x0 + (mark - 2 * P.LEVEL_MIN) * 4 + 2
-        mx = min(max(mx, x0), x0 + n * 8 - 3)
-        fb.fill_rect(mx, CY + 21, 2, 3, ui.WHITE)
+        ui.text(fb, line2, CX, CY - 1, c2, 2)
+        # speed bar: one segment per SPEED_STEP px/s, yellow past full
+        # gas speed on the flat (downhill)
+        x0 = CX - SPEED_SEGS * 4
+        for i in range(SPEED_SEGS):
+            c = ui.DARK
+            if seg > i:
+                c = ui.GREEN if i < P.LEVEL_MAX else ui.YELLOW
+            fb.fill_rect(x0 + i * 8, CY + 9, 6, 5, c)
+        # the gas pedal: a tick under the speed it gives on the flat,
+        # white at 0 and red ticks left of the bar when braking
+        if level > 0:
+            fb.fill_rect(x0 + (level - 1) * 8, CY + 14, 6, 2, ui.WHITE)
+        elif level == 0:
+            fb.fill_rect(x0 - 5, CY + 9, 2, 7, ui.WHITE)
+        else:
+            for i in range(-level):
+                fb.fill_rect(x0 - 5 - i * 4, CY + 9, 2, 7, ui.RED)
+        # engine heat: grey, orange, red; blinks when about to overheat
+        # (or overheated)
+        fb.fill_rect(x0, CY + 18, HEAT_W, 3, ui.DARK)
+        if heat and not blink:
+            c = (ui.GREY if heat < HEAT_W // 2 else
+                 ui.ORANGE if heat < HEAT_W * 4 // 5 else ui.RED)
+            fb.fill_rect(x0, CY + 18, heat, 3, c)
 
     # ---------- screens ----------
     def _band(self, fb, h):
