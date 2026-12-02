@@ -1,12 +1,14 @@
 # Games sub menu (phase 7, Core Defender added in phase 8).
 # Games ring: rotate = pick, click = open, long press = back to main menu.
 # In a game, long press pauses it and returns to the Games ring.
+# Each game's code is loaded when it is first opened and freed when you go
+# back to the main menu (see core/lazy.py).
 
 from apps.menu import MenuApp
-from apps.pong import PongApp
-from apps.snake import SnakeApp
-from apps.defender import DefenderApp
+from core.lazy import LazyApp
 from core import ui, icons
+
+SNAKE_COLOR = ui.rgb(150, 230, 50)   # same as apps/snake.py
 
 
 class GamesApp(MenuApp):
@@ -15,5 +17,9 @@ class GamesApp(MenuApp):
     icon = staticmethod(icons.gamepad)
 
     def __init__(self, ctx):
-        super().__init__(ctx, [PongApp(ctx), SnakeApp(ctx), DefenderApp(ctx)],
-                         root=False)
+        super().__init__(ctx, [
+            LazyApp(ctx, "apps.pong", "PongApp", "Pong", ui.GREEN, icons.pong),
+            LazyApp(ctx, "apps.snake", "SnakeApp", "Snake", SNAKE_COLOR, icons.snake),
+            LazyApp(ctx, "apps.defender", "DefenderApp", "Defender", ui.ORANGE,
+                    icons.defender),
+        ], root=False)

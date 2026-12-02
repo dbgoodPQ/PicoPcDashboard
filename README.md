@@ -20,6 +20,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 7 | Games sub menu (Pong moved in) + Ring Snake with bonus food and best score | ✅ tested on hardware |
 | 8 | Core Defender: Breakout-style game around the centre | ✅ tested on hardware |
 | 9 | Review: redraw only on change, bounded memory (no more MemoryError), crash log + restart, running timers in the menu, score reset, precompiled .mpy firmware | ✅ tested on hardware |
+| 9b | Review 2: games/tools load only when opened, frozen firmware build (91 KB free RAM, was ~30 KB), PC Stats partial redraw (2-5x faster), PC-side tests, agent fixes | ✅ tested on hardware |
 | later | more games / tools, ... | |
 
 ## Features
@@ -90,6 +91,22 @@ python -m pip install mpremote mpy-cross==1.29.0.post2   # once; must match the 
 before copying. Compiling all that source on the Pico at boot needs too much
 free RAM. `main.py` and `config.py` stay plain `.py`.
 
+### Frozen firmware (most free RAM)
+
+```powershell
+.\tools\deploy.ps1 -Frozen
+```
+
+Builds a MicroPython v1.29 firmware with `core/`, `drivers/` and `apps/` frozen in
+(compiled into the firmware and run straight from flash), flashes it, and copies
+only `main.py` and `config.py`. Needs **Docker Desktop** running; the first build
+downloads the MicroPython source and toolchain and takes a few minutes
+(`tools\build_firmware.ps1` builds without flashing; output `build\picodash-firmware.uf2`).
+
+Files on the Pico are imported before frozen code, so a normal `deploy.ps1`
+on top of a frozen firmware overrides it while you iterate; `-Frozen` removes
+those files again. Settings and best scores (`settings.json`) are kept.
+
 The Pico restarts into the menu. It also works without a PC (any USB power):
 PC Stats is greyed out ("no PC") until the agent is sending data, and if the
 agent stops while you are on Stats it returns to the menu.
@@ -116,7 +133,8 @@ python host\agent.py        # -v to see the data, --port COMx to force a port
 .\tools\autostart-uninstall.ps1   # removes it
 ```
 
-- Log file: `%LOCALAPPDATA%\PicoPcDashboard\agent.log`
+- Log file: `%LOCALAPPDATA%\PicoPcDashboard\agent.log` (also records what the Pico prints,
+  e.g. its boot message or a crash traceback, as `pico: ...` lines)
 - Only one agent runs at a time; a second copy exits immediately.
 - `tools\deploy.ps1` stops the task before copying firmware and restarts it afterwards.
 - To use mpremote/Thonny manually: `Stop-ScheduledTask "PicoPcDashboard Agent"`, then `Start-ScheduledTask "PicoPcDashboard Agent"` when done.
@@ -131,22 +149,49 @@ firmware/
   core/              app framework, ui helpers, serial link, settings, icons
   apps/              menu, stats, settings, pomodoro, stopwatch, countdown,
                      games (pong, snake, defender), tools (dice, coin, pick)
-  tests/             hardware test scripts (run from the PC, not deployed)
+  tests/             on-device tests (mpremote run, not deployed):
+                     test_display, test_encoder, test_stats_redraw, stress
+  tests/sim/         logic tests that run on the PC with plain Python
 host/agent.py        PC stats sender
 docs/                wiring + protocol
-tools/deploy.ps1     compile (.mpy) and copy firmware to the Pico
+tools/deploy.ps1     compile (.mpy) and copy firmware to the Pico (-Frozen: flash a build)
+tools/build_firmware.ps1  build MicroPython with the code frozen in (Docker)
+tools/firmware/      Dockerfile, build script and freeze manifest
 tools/autostart-*.ps1  start the agent at Windows sign-in
+```
+
+## Tests
+
+```powershell
+python firmware\tests\sim\run_all.py        # PC only, a few seconds
+```
+
+Runs the firmware under CPython with stubbed hardware: a smoke test that builds
+the real app tree and clicks through every screen (plus 20 000 random knob
+events), Core Defender game logic, and the encoder decoder with contact bounce.
+
+On the Pico (stop the agent first, see above):
+
+```powershell
+cd firmware
+mpremote run tests\test_stats_redraw.py   # Stats partial redraw = full redraw, timings
+mpremote run tests\stress.py              # 5 min random walk: MemoryErrors, free RAM
 ```
 
 ## Adding an app
 
 Subclass `core.app.App` (`on_event`, `update`, `draw`), give it a `name`, `color` and `icon`,
 and add it to the `items` list in `firmware/main.py` (or to a sub menu such as `apps/games.py`).
+Unless it must run in the background, add it as
+`LazyApp(ctx, "apps.mymodule", "MyApp", "Name", colour, icons.x)` (`core/lazy.py`): its code is
+then loaded only when opened and freed again when you return to the main menu. Keep its icon
+in `core/icons.py` so the menu can draw it without loading the app.
 
 - Return a value from `frame_key()` that describes what `draw()` shows; the screen is then only
   redrawn when it changes (return `None` while animating).
 - Fast-moving screens (games) implement `render(display)` themselves and push only the changed
   rectangles with `display.show_rect()`.
 - Icons are `icon(fb, x, y, colour, bg)`: draw cut-outs with `bg`, never with black.
-- RAM is tight (about 25 KB free while running): avoid allocating in every frame, and allocate
-  long-lived buffers once at start-up.
+- RAM is tight: avoid allocating in every frame, and allocate long-lived buffers once at
+  start-up.
+- Run `python firmware\tests\sim\run_all.py` before deploying.

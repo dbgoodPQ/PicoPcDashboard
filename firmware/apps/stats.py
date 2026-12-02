@@ -50,6 +50,12 @@ class StatsApp(App):
         self.bat = 0.0
         self._last_rx = 0
         self.hist = {k: [0] * HIST_LEN for k in ("disk_r", "disk_w", "net_rx", "net_tx")}
+        self._layout = None     # (page, pages) drawn in full; None = redraw
+        self._gauges = {}       # r_out -> (pct, colour) as drawn
+        self._texts = {}        # slot -> (text, cx, cy, colour, scale) as drawn
+        self._rx_drawn = -1
+        self._dirty = None
+        self._fb = None
 
     # ---------- background: record history ----------
     def tick(self):
@@ -89,20 +95,75 @@ class StatsApp(App):
         self.gpu += (float(link.get("gpu", 0)) - self.gpu) * k
         self.bat += (float(link.get("bat", 0)) - self.bat) * k
 
-    def frame_key(self):
-        link = self.ctx.link
-        p = self.ctx.pomodoro
-        pomo = (p.remaining_ms() + 999) // 1000 if p is not None and p.active() else -1
-        # values in half-percent steps: the easing animation stops redrawing
-        # once the displayed numbers settle
-        return (self.page_id, len(link.data), link.rx_count, pomo,
-                int(self.cpu * 2), int(self.ram * 2), int(self.gpu * 2),
-                int(self.bat * 2))
+    # ---------- drawing ----------
+    # The page is drawn in full only when it changes (page, available pages).
+    # After that, each frame redraws just what moved: the slice of a gauge
+    # between its old and new value, and text whose content changed, and
+    # pushes only those rectangles to the display.
 
-    def draw(self, fb):
+    def enter(self):
+        self._layout = None     # force a full redraw
+
+    def render(self, display):
         pages = self._pages()
         if self.page_id not in pages:
             self.page_id = pages[0]
+        layout = (self.page_id, tuple(pages))
+        fb = display.fb
+        full = layout != self._layout
+        if full:
+            self._layout = layout
+            self._gauges = {}
+            self._texts = {}
+            self._rx_drawn = -1
+            fb.fill(0)
+            ui.page_dots(fb, len(pages), pages.index(self.page_id))
+        self._dirty = None
+        self._draw_page(fb)
+        if full:
+            display.show()
+        elif self._dirty is not None:
+            d = self._dirty
+            display.show_rect(d[0], d[1], d[2], d[3])
+
+    def _mark(self, r):
+        self._dirty = ui.union(self._dirty, r)
+
+    def _txt(self, slot, s, cx, cy, color, scale=1):
+        """Text that is only redrawn (and pushed) when it changed."""
+        new = (s, cx, cy, color, scale)
+        old = self._texts.get(slot)
+        if old == new:
+            return
+        fb = self._fb
+        if old is not None and old[0]:
+            r = ui.text_rect(old[0], old[1], old[2], old[4])
+            fb.fill_rect(r[0], r[1], r[2], r[3], 0)
+            self._mark(r)
+        if s:
+            ui.text(fb, s, cx, cy, color, scale)
+            self._mark(ui.text_rect(s, cx, cy, scale))
+        self._texts[slot] = new
+
+    def _gauge(self, r_out, thick, pct, color):
+        """Gauge that redraws only the slice that moved."""
+        fb = self._fb
+        old = self._gauges.get(r_out)
+        if old is not None and old[1] == color and old[0] > 0.5 and pct > 0.5:
+            r = ui.gauge_delta(fb, r_out, thick, old[0], pct, color)
+            if r is None:
+                return          # moved less than a degree: keep old value
+            self._mark(r)
+        else:
+            if old is not None:   # colour change / ~0: clear the gauge first
+                ui.gauge_clear(fb, r_out, thick)
+            ui.gauge(fb, r_out, thick, pct, color)
+            self._mark((ui.CX - r_out - 1, ui.CY - r_out - 1,
+                        2 * r_out + 3, 2 * r_out + 3))
+        self._gauges[r_out] = (pct, color)
+
+    def _draw_page(self, fb):
+        self._fb = fb
         p = self.page_id
         if p == "ovr":
             self._draw_overview(fb)
@@ -120,40 +181,40 @@ class StatsApp(App):
                           "U", "net_tx", NET_TX, 64)
         elif p == "bat":
             self._draw_battery(fb)
-        ui.page_dots(fb, len(pages), pages.index(p))
-        self._draw_pomodoro(fb)
+        self._draw_pomodoro()
 
-    def _draw_pomodoro(self, fb):
+    def _draw_pomodoro(self):
         p = self.ctx.pomodoro
         if p is None or not p.active():
+            self._txt("pomo", "", ui.CX, 196, 0)
             return
         secs = (p.remaining_ms() + 999) // 1000
-        ui.text(fb, "%s %02d:%02d" % (p.label(), secs // 60, secs % 60),
-                ui.CX, 196, p.color())
+        self._txt("pomo", "%s %02d:%02d" % (p.label(), secs // 60, secs % 60),
+                  ui.CX, 196, p.color())
 
     def _draw_overview(self, fb):
-        ui.gauge(fb, 118, 12, self.cpu, ui.level_color(self.cpu, ui.CYAN))
-        ui.gauge(fb, 102, 12, self.ram, ui.level_color(self.ram, ui.PURPLE))
+        t = self._txt
+        self._gauge(118, 12, self.cpu, ui.level_color(self.cpu, ui.CYAN))
+        self._gauge(102, 12, self.ram, ui.level_color(self.ram, ui.PURPLE))
         if "gpu" not in self.ctx.link.data:
-            ui.text(fb, "CPU", ui.CX, ui.CY - 42, ui.CYAN)
-            ui.text(fb, "%d%%" % round(self.cpu), ui.CX, ui.CY - 20, ui.WHITE, 3)
-            ui.text(fb, "RAM", ui.CX, ui.CY + 12, ui.PURPLE)
-            ui.text(fb, "%d%%" % round(self.ram), ui.CX, ui.CY + 34, ui.WHITE, 3)
+            t("cl", "CPU", ui.CX, ui.CY - 42, ui.CYAN)
+            t("cv", "%d%%" % round(self.cpu), ui.CX, ui.CY - 20, ui.WHITE, 3)
+            t("rl", "RAM", ui.CX, ui.CY + 12, ui.PURPLE)
+            t("rv", "%d%%" % round(self.ram), ui.CX, ui.CY + 34, ui.WHITE, 3)
             return
-        ui.gauge(fb, 86, 12, self.gpu, ui.level_color(self.gpu, ui.GREEN))
-        ui.text(fb, "CPU", ui.CX, ui.CY - 46, ui.CYAN)
-        ui.text(fb, "%d%%" % round(self.cpu), ui.CX, ui.CY - 26, ui.WHITE, 3)
-        ui.text(fb, "RAM", ui.CX, ui.CY + 2, ui.PURPLE)
-        ui.text(fb, "%d%%" % round(self.ram), ui.CX, ui.CY + 22, ui.WHITE, 3)
-        ui.text(fb, "GPU %d%%" % round(self.gpu), ui.CX, ui.CY + 50, ui.GREEN)
+        self._gauge(86, 12, self.gpu, ui.level_color(self.gpu, ui.GREEN))
+        t("cl", "CPU", ui.CX, ui.CY - 46, ui.CYAN)
+        t("cv", "%d%%" % round(self.cpu), ui.CX, ui.CY - 26, ui.WHITE, 3)
+        t("rl", "RAM", ui.CX, ui.CY + 2, ui.PURPLE)
+        t("rv", "%d%%" % round(self.ram), ui.CX, ui.CY + 22, ui.WHITE, 3)
+        t("gv", "GPU %d%%" % round(self.gpu), ui.CX, ui.CY + 50, ui.GREEN)
 
     def _draw_single(self, fb, label, value, color, sub, level=None):
         c = level if level is not None else ui.level_color(value, color)
-        ui.gauge(fb, 118, 18, value, c)
-        ui.text(fb, label, ui.CX, ui.CY - 44, color, 2)
-        ui.text(fb, "%d%%" % round(value), ui.CX, ui.CY, ui.WHITE, 5)
-        if sub:
-            ui.text(fb, sub, ui.CX, ui.CY + 40, ui.GREY)
+        self._gauge(118, 18, value, c)
+        self._txt("l", label, ui.CX, ui.CY - 44, color, 2)
+        self._txt("v", "%d%%" % round(value), ui.CX, ui.CY, ui.WHITE, 5)
+        self._txt("s", sub, ui.CX, ui.CY + 40, ui.GREY)
 
     def _cpu_sub(self):
         link = self.ctx.link
@@ -190,18 +251,23 @@ class StatsApp(App):
 
     def _draw_io(self, fb, title, tcolor, la, ka, ca, lb, kb, cb, min_scale):
         link = self.ctx.link
-        ui.text(fb, title, ui.CX, ui.CY - 74, tcolor, 2)
-        ui.text(fb, "%s %s" % (la, fmt_rate(int(link.get(ka, 0) or 0))),
-                ui.CX, ui.CY - 40, ca, 2)
-        ui.text(fb, "%s %s" % (lb, fmt_rate(int(link.get(kb, 0) or 0))),
-                ui.CX, ui.CY - 14, cb, 2)
+        t = self._txt
+        t("t", title, ui.CX, ui.CY - 74, tcolor, 2)
+        t("a", "%s %s" % (la, fmt_rate(int(link.get(ka, 0) or 0))),
+          ui.CX, ui.CY - 40, ca, 2)
+        t("b", "%s %s" % (lb, fmt_rate(int(link.get(kb, 0) or 0))),
+          ui.CX, ui.CY - 14, cb, 2)
 
+        if link.rx_count == self._rx_drawn:
+            return          # graph only changes when a new sample arrives
+        self._rx_drawn = link.rx_count
         a, b = self.hist[ka], self.hist[kb]
         peak = max(min_scale, max(a), max(b))
         fb.rect(GRAPH_X, GRAPH_Y, GRAPH_W, GRAPH_H, ui.DARK, True)
         self._plot(fb, b, peak, cb)
         self._plot(fb, a, peak, ca)
-        ui.text(fb, "peak " + fmt_rate(peak), ui.CX, GRAPH_Y - 8, ui.GREY)
+        self._mark((GRAPH_X, GRAPH_Y, GRAPH_W, GRAPH_H))
+        t("p", "peak " + fmt_rate(peak), ui.CX, GRAPH_Y - 8, ui.GREY)
 
     @staticmethod
     def _plot(fb, buf, peak, color):

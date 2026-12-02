@@ -1,35 +1,52 @@
-# Compile the firmware to .mpy, copy it to the Pico and restart it.
+# Put the dashboard on the Pico and restart it.
+#
+#   .\tools\deploy.ps1           Development: compile core/, drivers/ and apps/
+#                                to .mpy and copy them (plus main.py, config.py).
+#   .\tools\deploy.ps1 -Frozen   Release: build a MicroPython firmware with
+#                                core/, drivers/ and apps/ frozen in (Docker,
+#                                see build_firmware.ps1), flash it, and copy only
+#                                main.py and config.py. Frozen code runs from
+#                                flash and leaves the most RAM free.
+#   -Port COM5                   instead of auto-detecting the Pico
+#
+# Files on the Pico's filesystem are imported before frozen ones, so a
+# development deploy on top of a frozen firmware overrides it (handy while
+# iterating); -Frozen removes those files again.
+# Why compile at all: compiling ~60 KB of source on the Pico at boot needs a
+# lot of free RAM and could fail with a MemoryError before anything is drawn.
+#
 # Requires: pip install mpremote mpy-cross==1.29.0.post2
 #   (mpy-cross must match the MicroPython version on the Pico)
-# core/, drivers/ and apps/ are precompiled on the PC: compiling ~60 KB of
-# source on the Pico at boot needs a lot of free RAM and could fail with a
-# MemoryError before anything was drawn. main.py and config.py stay plain .py
-# so they can be edited directly on the Pico.
-# If the autostart agent task is running it is stopped first (it holds the
-# COM port) and started again afterwards. A manually started agent must be
-# stopped by hand (Ctrl-C).
-# Usage: .\tools\deploy.ps1            (auto-detect)
-#        .\tools\deploy.ps1 -Port COM5
+# The autostart agent task holds the COM port: it is stopped first and started
+# again afterwards. A manually started agent must be stopped by hand (Ctrl-C).
 
-param([string]$Port = "auto")
+param([string]$Port = "auto", [switch]$Frozen)
 
 $ErrorActionPreference = "Stop"
 $fw = (Resolve-Path (Join-Path $PSScriptRoot "..\firmware")).Path
 $build = Join-Path $PSScriptRoot "..\build"
+$uf2 = Join-Path $build "picodash-firmware.uf2"
+$Packages = "core", "drivers", "apps"
 
-# ---- compile ----
-if (Test-Path $build) { Remove-Item $build -Recurse -Force }
-foreach ($pkg in "core", "drivers", "apps") {
-    New-Item -ItemType Directory -Force (Join-Path $build $pkg) | Out-Null
-    foreach ($src in Get-ChildItem (Join-Path $fw $pkg) -Filter *.py) {
-        $out = Join-Path $build "$pkg\$($src.BaseName).mpy"
-        # -s keeps the short path in tracebacks (e.g. "apps/stats.py")
-        python -m mpy_cross -s "$pkg/$($src.Name)" -o $out $src.FullName
-        if ($LASTEXITCODE -ne 0) { throw "mpy-cross failed on $pkg/$($src.Name)" }
+# ---- compile / build ----
+if ($Frozen) {
+    & (Join-Path $PSScriptRoot "build_firmware.ps1")
+}
+else {
+    foreach ($pkg in $Packages) {
+        $dir = Join-Path $build $pkg
+        if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        foreach ($src in Get-ChildItem (Join-Path $fw $pkg) -Filter *.py) {
+            $out = Join-Path $dir "$($src.BaseName).mpy"
+            # -s keeps the short path in tracebacks (e.g. "apps/stats.py")
+            python -m mpy_cross -s "$pkg/$($src.Name)" -o $out $src.FullName
+            if ($LASTEXITCODE -ne 0) { throw "mpy-cross failed on $pkg/$($src.Name)" }
+        }
     }
+    Write-Host "Compiled firmware to $((Resolve-Path $build).Path)"
 }
 Copy-Item (Join-Path $fw "main.py"), (Join-Path $fw "config.py") $build
-Write-Host "Compiled firmware to $((Resolve-Path $build).Path)"
 
 # ---- copy ----
 $TaskName = "PicoPcDashboard Agent"
@@ -41,13 +58,45 @@ if ($wasRunning) {
     Start-Sleep -Seconds 1
 }
 
+function Wait-Until([scriptblock]$cond, [int]$seconds, [string]$what) {
+    for ($i = 0; $i -lt $seconds * 2; $i++) {
+        $r = & $cond
+        if ($r) { return $r }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Timed out waiting for $what"
+}
+
 Push-Location $build
 try {
-    # wipe the old package folders first: a leftover .py would be imported
-    # instead of the new .mpy. tests/ stays on the PC.
     $ErrorActionPreference = "Continue"
+    if ($Frozen) {
+        Write-Host "Rebooting the Pico into its bootloader..."
+        mpremote connect $Port bootloader
+        $drive = Wait-Until {
+            (Get-Volume -ErrorAction SilentlyContinue |
+                Where-Object FileSystemLabel -eq "RPI-RP2" |
+                Select-Object -First 1).DriveLetter
+        } 20 "the RPI-RP2 drive"
+        Write-Host "Flashing $uf2 to ${drive}:"
+        Copy-Item $uf2 "${drive}:\"
+        # the Pico reboots by itself into the new firmware
+        Wait-Until {
+            Get-CimInstance Win32_PnPEntity -Filter "Name like '%(COM%'" |
+                Where-Object { $_.PNPDeviceID -like "*VID_2E8A*" }
+        } 30 "the Pico's COM port" | Out-Null
+        Start-Sleep -Seconds 2
+    }
+    # wipe the package folders: in development a leftover .py would be
+    # imported instead of the new .mpy; with -Frozen any file would shadow
+    # the frozen code. tests/ stays on the PC.
     mpremote connect $Port exec "import os`nfor d in ('core','drivers','apps'):`n  try:`n    for f in os.listdir(d): os.remove(d+'/'+f)`n    os.rmdir(d)`n  except OSError: pass"
-    mpremote connect $Port cp -r core drivers apps : + cp main.py config.py : + reset
+    if ($Frozen) {
+        mpremote connect $Port cp main.py config.py : + reset
+    }
+    else {
+        mpremote connect $Port cp -r core drivers apps : + cp main.py config.py : + reset
+    }
 }
 finally {
     Pop-Location

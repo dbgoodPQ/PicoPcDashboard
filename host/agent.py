@@ -195,10 +195,51 @@ class Collector:
         return msg
 
 
+def close_quietly(ser):
+    if ser is not None:
+        try:
+            ser.close()
+        except Exception:
+            pass
+
+
+class PicoOutput:
+    """Collects what the Pico prints (boot message, crash tracebacks) and
+    logs it line by line, so firmware errors end up in agent.log."""
+
+    MAX = 4096
+    LINES_PER_MIN = 30     # if the Pico sits at the REPL it echoes our data
+
+    def __init__(self):
+        self.buf = ""
+        self.window = time.monotonic()
+        self.count = 0
+
+    def feed(self, text):
+        self.buf = (self.buf + text)[-self.MAX:]
+        *lines, self.buf = self.buf.split("\n")
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith(("{", ">>>", "...")):
+                continue   # REPL echo of our JSON / prompts
+            now = time.monotonic()
+            if now - self.window >= 60:
+                if self.count > self.LINES_PER_MIN:
+                    log.info("pico: (%d more lines skipped)",
+                             self.count - self.LINES_PER_MIN)
+                self.window, self.count = now, 0
+            self.count += 1
+            if self.count <= self.LINES_PER_MIN:
+                log.info("pico: %s", line)
+
+
 def run(port_arg, interval):
     collector = Collector()
     ser = None
     searching_logged = False
+    last_error = None          # log a repeating serial error only once
+    pico_out = PicoOutput()
+    next_send = time.monotonic()
     while True:
         try:
             if ser is None:
@@ -212,7 +253,10 @@ def run(port_arg, interval):
                 ser = serial.Serial(port, 115200, timeout=0, write_timeout=1)
                 ser.dtr = True
                 searching_logged = False
+                last_error = None
+                pico_out = PicoOutput()
                 log.info("Connected to %s", port)
+                next_send = time.monotonic()
 
             payload = json.dumps(collector.collect(), separators=(",", ":"))
             ser.write((payload + "\n").encode())
@@ -220,23 +264,30 @@ def run(port_arg, interval):
 
             waiting = ser.in_waiting
             if waiting:
-                incoming = ser.read(waiting).decode(errors="replace").rstrip()
-                log.debug("<< %s", incoming)
+                pico_out.feed(ser.read(waiting).decode(errors="replace"))
 
-            time.sleep(interval)
+            # fixed rate: collecting takes time, so sleep only what is left
+            next_send += interval
+            delay = next_send - time.monotonic()
+            if delay < 0:          # fell behind (e.g. PC was asleep): resync
+                next_send = time.monotonic()
+                delay = 0
+            time.sleep(delay)
         except (serial.SerialException, OSError) as e:
-            log.warning("Serial error: %s - reconnecting", e)
-            if ser is not None:
-                try:
-                    ser.close()
-                except Exception:
-                    pass
+            msg = str(e)
+            if msg != last_error:
+                log.warning("Serial error: %s - reconnecting", msg)
+                last_error = msg
+            else:
+                log.debug("Serial error again: %s", msg)
+            close_quietly(ser)
             ser = None
             time.sleep(2)
         except Exception:
             # Never die silently in the background; log and keep going.
             log.exception("Unexpected error - retrying in 5 s")
-            ser = None
+            close_quietly(ser)     # else the port stays open and every
+            ser = None             # reconnect fails with "access denied"
             time.sleep(5)
 
 

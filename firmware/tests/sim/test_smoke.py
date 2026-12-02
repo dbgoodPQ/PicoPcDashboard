@@ -1,0 +1,148 @@
+# Builds the real app tree (main.build) and clicks through every screen:
+# menu redraw skipping, lazy loading/unloading, tools, settings score reset,
+# Stats partial redraws, the menu timer line, glyph cache bounds, and a
+# random walk over all screens looking for exceptions.
+# Run: python firmware/tests/sim/test_smoke.py
+
+import random
+import sys
+
+import _stubs
+from _stubs import check, advance
+
+_stubs.temp_settings_file()
+import main                                  # noqa: E402  (after the stubs)
+from core.events import ROTATE, CLICK, LONG  # noqa: E402
+from core import ui                          # noqa: E402
+
+disp = _stubs.Display()
+main.display = disp
+ctx = main.build()
+ctx.link = _stubs.Link()
+apps = ctx.apps
+menu = apps.top
+
+
+def frames(n=1, dt=33):
+    for _ in range(n):
+        advance(dt)
+        for task in ctx.background:
+            task.tick()
+        apps.update(dt)
+        apps.render(disp)
+
+
+def ev(evt, val=0):
+    apps.on_event(evt, val)
+    frames()
+
+
+def open_item(name):
+    m = apps.top
+    names = [i.name for i in m.items]
+    m.sel = names.index(name)
+    ev(CLICK)
+    check(apps.top.name == name, "opened " + name)
+
+
+print("menu")
+frames()
+before = disp.full
+frames(10)
+check(disp.full == before, "idle menu is not redrawn")
+
+print("lazy games")
+open_item("Games")
+check("apps.pong" not in sys.modules, "Pong not loaded before it is opened")
+open_item("Pong")
+check("apps.pong" in sys.modules, "Pong loaded when opened")
+pong = apps.top
+ev(CLICK)
+frames(30)
+ev(LONG)                                      # pause, back to the Games ring
+check(apps.top.name == "Games", "long press returns to the Games ring")
+open_item("Pong")
+check(apps.top is pong, "paused Pong resumes inside the Games ring")
+ev(LONG)
+for name in ("Snake", "Defender"):
+    open_item(name)
+    ev(CLICK)
+    frames(60)
+    ev(LONG)
+ev(LONG)                                      # back to the main menu
+check(apps.top is menu, "back at the main menu")
+for mod in ("apps.pong", "apps.snake", "apps.defender"):
+    check(mod not in sys.modules, mod + " unloaded at the main menu")
+
+print("tools")
+open_item("Tools")
+tools = apps.top
+for i in range(len(tools.items)):
+    tools.sel = i
+    ev(CLICK)
+    ev(CLICK)
+    frames(80)
+    ev(LONG)
+ev(LONG)
+check("apps.tools" not in sys.modules, "Tools unloaded at the main menu")
+
+print("settings: reset scores")
+ctx.settings.set("snake_best", 12)
+open_item("Settings")
+sett = apps.top
+from apps.settings_app import ITEMS          # noqa: E402
+sett.sel = len(ITEMS) - 1
+frames()
+ev(CLICK)
+ev(ROTATE, 1)
+ev(CLICK)
+check(ctx.settings.get("snake_best") == 0, "Scores reset to 0")
+ev(LONG)
+check("apps.settings_app" not in sys.modules, "Settings unloaded at the main menu")
+
+print("stats partial redraw")
+open_item("PC Stats")
+full0 = disp.full
+frames(20)
+check(disp.full == full0, "no full redraw while the page stays the same")
+r0 = disp.rects
+ctx.link.bump(cpu=80, ram=20, gpu=60)
+frames(20)
+check(disp.rects > r0 and disp.full == full0, "new values pushed as partial rects")
+ctx.link.bump(cpu=95)                         # colour change (red) -> ring redraw
+frames(20)
+for _ in range(8):
+    ev(ROTATE, 1)
+    for i in range(3):
+        ctx.link.bump(cpu=random.randint(0, 100), disk_r=random.randint(0, 9000),
+                      net_rx=random.randint(0, 900), bat=random.randint(0, 100))
+        frames(10)
+check(disp.full >= full0 + 7, "page change redraws in full")
+ev(LONG)
+
+print("menu timer line")
+ctx.countdown.start()
+ctx.stopwatch.start()
+frames(5)
+line = menu._timer_line()
+check(line is not None, "running timers shown in the menu: %r" % (line[0],))
+ctx.countdown.reset()
+ctx.stopwatch.reset()
+
+print("glyph cache")
+for i in range(3000):
+    ui.text(disp.fb, "%d" % i, 120, 120, ui.WHITE, 1 + i % 6)
+check(ui._glyph_bytes <= ui._GLYPH_POOL, "glyph cache stays within its pool")
+
+print("random walk")
+random.seed(1)
+for f in range(20000):
+    if f % 5 == 0:
+        r = random.random()
+        apps.on_event(*((ROTATE, random.choice((1, -1))) if r < 0.62 else
+                        (CLICK, 0) if r < 0.9 else (LONG, 0)))
+    if f % 30 == 0:
+        ctx.link.bump(cpu=random.randint(0, 100), ram=random.randint(0, 100))
+    frames()
+check(True, "20000 random frames without an exception")
+print("SMOKE OK")

@@ -139,8 +139,10 @@ def polar(cx, cy, r, deg):
     return int(cx + r * math.cos(a) + 0.5), int(cy + r * math.sin(a) + 0.5)
 
 
-def arc(fb, cx, cy, r_out, thick, a0, a1, color, step=3):
-    """Filled arc band. Angles in degrees, 0 = right, clockwise."""
+def arc(fb, cx, cy, r_out, thick, a0, a1, color, step=3, grid=None):
+    """Filled arc band. Angles in degrees, 0 = right, clockwise.
+    grid: cut the slices at grid + k*step, so an arc drawn in several
+    pieces has the same edge pixels as one drawn at once (partial redraws)."""
     if a1 <= a0:
         return
     r_in = r_out - thick
@@ -149,7 +151,10 @@ def arc(fb, cx, cy, r_out, thick, a0, a1, color, step=3):
     sa = math.sin(a * _D2R)
     q = _quad
     while a < a1:
-        b = a + step
+        if grid is None:
+            b = a + step
+        else:
+            b = grid + (int((a - grid) // step) + 1) * step
         if b > a1:
             b = a1
         cb = math.cos(b * _D2R)
@@ -214,15 +219,69 @@ def gauge(fb, r_out, thick, pct, color, track=DARK):
     """270-degree gauge with rounded ends, open at the bottom."""
     a0 = GAUGE_START
     a_end = GAUGE_START + GAUGE_SWEEP
-    arc(fb, CX, CY, r_out, thick, a0, a_end, track, GAUGE_STEP)
+    arc(fb, CX, CY, r_out, thick, a0, a_end, track, GAUGE_STEP, GAUGE_START)
     _cap(fb, r_out, thick, a0, track)
     _cap(fb, r_out, thick, a_end, track)
     pct = max(0.0, min(100.0, pct))
     if pct > 0.5:
         a1 = a0 + GAUGE_SWEEP * pct / 100
-        arc(fb, CX, CY, r_out, thick, a0, a1, color, GAUGE_STEP)
+        arc(fb, CX, CY, r_out, thick, a0, a1, color, GAUGE_STEP, GAUGE_START)
         _cap(fb, r_out, thick, a0, color)
         _cap(fb, r_out, thick, a1, color)
+
+
+def gauge_angle(pct):
+    return GAUGE_START + GAUGE_SWEEP * max(0.0, min(100.0, pct)) / 100
+
+
+def gauge_delta(fb, r_out, thick, old_pct, new_pct, color, track=DARK):
+    """Move a gauge drawn by gauge() from old_pct to new_pct (same colour)
+    by redrawing only the slice in between. Returns the dirty rect, or
+    None if nothing visible changed. Callers fall back to gauge() when the
+    colour changes or a value is ~0 (no value arc / start cap)."""
+    a_old = gauge_angle(old_pct)
+    a_new = gauge_angle(new_pct)
+    if int(a_old * 2) == int(a_new * 2):   # moved < 0.5 degree
+        return None
+    r_mid = r_out - thick / 2
+    cap = (thick / 2 + 1) / r_mid / _D2R + 1      # cap radius in degrees
+    a_end = GAUGE_START + GAUGE_SWEEP
+    st = GAUGE_STEP
+    g0 = GAUGE_START
+    # 1. clear whole slices [g, h] around both the old and new end, 1 px
+    #    wider than the band (removes the old rounded cap completely)
+    # 2. repaint the track one slice further on each side (the black
+    #    polygons can spill ~1 px past their end lines), then the value.
+    # Slices are cut on the same grid as gauge(), so the result matches a
+    # full redraw pixel for pixel.
+    g = max(g0 + int((min(a_old, a_new) - cap - g0) // st) * st, g0)        # floor
+    h = min(g0 - int((g0 - max(a_old, a_new) - cap) // st) * st, a_end)   # ceil
+    arc(fb, CX, CY, r_out + 1, thick + 2, g, h, BLACK, st, g0)
+    lo = max(g - st, g0)
+    hi = min(h + st, a_end)
+    arc(fb, CX, CY, r_out, thick, lo, hi, track, st, g0)
+    if hi >= a_end:
+        _cap(fb, r_out, thick, a_end, track)
+    arc(fb, CX, CY, r_out, thick, lo, a_new, color, st, g0)
+    if lo <= g0:
+        _cap(fb, r_out, thick, g0, color)
+        lo = g0 - cap
+    _cap(fb, r_out, thick, a_new, color)
+    return arc_bbox(CX, CY, r_out + 1, thick + 2, lo, hi + cap)
+
+
+def gauge_clear(fb, r_out, thick):
+    """Erase a gauge (its 270 degrees and end caps, not the gap below)."""
+    r_mid = r_out - thick / 2
+    cap = (thick / 2 + 1) / r_mid / _D2R + 1
+    arc(fb, CX, CY, r_out + 1, thick + 2, GAUGE_START - cap,
+        GAUGE_START + GAUGE_SWEEP + cap, BLACK, GAUGE_STEP)
+
+
+def text_rect(s, cx, cy, scale=1):
+    """Rect (x, y, w, h) covered by text(s, cx, cy, ..., scale)."""
+    w = len(s) * 8 * scale
+    return (cx - w // 2, cy - 4 * scale, w, 8 * scale)
 
 
 def page_dots(fb, count, index, y=222, color=WHITE, dim=GREY):

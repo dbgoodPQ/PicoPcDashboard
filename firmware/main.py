@@ -38,12 +38,12 @@ def build():
     Context = _load("core.app", "Context")
     MenuApp = _load("apps.menu", "MenuApp")
     StatsApp = _load("apps.stats", "StatsApp")
-    SettingsApp = _load("apps.settings_app", "SettingsApp")
     GamesApp = _load("apps.games", "GamesApp")
     PomodoroApp = _load("apps.pomodoro", "PomodoroApp")
     StopwatchApp = _load("apps.stopwatch", "StopwatchApp")
     CountdownApp = _load("apps.countdown", "CountdownApp")
-    ToolsApp = _load("apps.tools", "ToolsApp")
+    LazyApp = _load("core.lazy", "LazyApp")
+    from core import ui, icons
 
     settings = Settings(config.DEFAULT_SETTINGS)
     encoder = Encoder(config.ENC_CLK, config.ENC_DT, config.ENC_SW,
@@ -67,14 +67,17 @@ def build():
     stats = StatsApp(ctx)
     ctx.background.append(stats)  # records disk / network history
 
+    # Stats and the timers run in the background, so they stay loaded.
+    # Games (inside GamesApp), Tools and Settings load only when opened.
     items = [
         stats,
         GamesApp(ctx),
         pomodoro,
         stopwatch,
         countdown,
-        ToolsApp(ctx),
-        SettingsApp(ctx),
+        LazyApp(ctx, "apps.tools", "ToolsApp", "Tools", ui.PURPLE, icons.dice),
+        LazyApp(ctx, "apps.settings_app", "SettingsApp", "Settings", ui.GREY,
+                icons.gear),
     ]
     apps.push(MenuApp(ctx, items))  # always boot to the menu, PC or not
     return ctx

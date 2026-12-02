@@ -2,9 +2,11 @@
 # Timers running in the background (Pomodoro, Timer, Stopwatch) are shown on
 # a small line in the centre, cycling every 2 s when several are active.
 
+import gc
 import time
 
 from core.app import App
+from core.lazy import unload_all
 from core.events import ROTATE, CLICK, LONG
 from core import ui
 
@@ -33,9 +35,16 @@ class MenuApp(App):
         elif evt == CLICK:
             item = self.items[self.sel]
             if item.available():
-                self.ctx.apps.push(item)
+                load = getattr(item, "load", None)  # LazyApp: import on open
+                self.ctx.apps.push(load() if load else item)
         elif evt == LONG and not self.root:
             self.ctx.apps.pop()  # sub menu: back; the root menu ignores it
+
+    def enter(self):
+        if self.root:
+            # back at the top level: free the code of games/tools not in use
+            unload_all(self.items)
+            gc.collect()
 
     def _timer_line(self):
         """(text, colour) for a timer running in the background, or None."""
