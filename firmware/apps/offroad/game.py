@@ -1,20 +1,28 @@
 # Orbit OffRoad (phase 10): an off-road truck races around small planets.
 #
-# Title:         rotate = difficulty (Easy / Normal / Hard), click = start
+# Planets:       rotate = browse the planets, click = choose (bronze on a
+#                planet unlocks the next one)
+# Difficulty:    rotate = Easy / Normal / Hard, click = start,
+#                long press = back to the planets
 # On the ground: rotate = cruise control (clockwise faster, anticlockwise
 #                slower / reverse), click = jump
 # In the air:    rotate = lean the truck (match the slope to land well)
-# Long press = back to the Games ring (the race pauses)
+# Long press in a race = pause (click = resume, long press again = quit the
+# race, back to the planets). Long press on the planets = leave the game.
 #
 # Landing angle: perfect = speed boost, ok, rough = lose speed, crash =
 # tumble and restart a little way back (costs time). Rock spikes are walls:
 # jump them or crash. Easy / Normal auto-level the truck a little in the
 # air and colour the wheels with how the landing would go; Hard does not.
 #
+# Medals: bronze / silver / gold target times per planet. The difficulty
+# adjusts the time they are judged on: Easy +10 %, Hard -10 %.
+#
 # Rendering: the planet is drawn once. Each frame only the truck is
 # erased (its rectangle is repaired from the planet data), redrawn and
 # pushed, plus the HUD in the middle of the planet when its text changes.
 
+import gc
 import math
 import time
 from array import array
@@ -31,7 +39,7 @@ D2R = ui.D2R
 COLOR = ui.rgb(255, 120, 40)
 NAME = "Orbit OffRoad"
 
-TITLE, COUNT, RACE, PAUSED, FINISH = range(5)
+TITLE, DIFF, COUNT, RACE, PAUSED, FINISH = range(6)   # TITLE = planets
 COUNT_MS = 3000
 SUBSTEPS = 4
 FEEDBACK_MS = 900
@@ -50,6 +58,22 @@ HUB_C = ui.rgb(170, 170, 170)
 STAR_C = ui.rgb(90, 90, 110)
 
 DIFF_C = (ui.GREEN, ui.YELLOW, ui.RED)     # Easy / Normal / Hard
+DIFF_BONUS = (1.10, 1.0, 0.90)              # time x for medals
+
+# medals: 0 = none, 1 = bronze, 2 = silver, 3 = gold
+MEDAL_C = (ui.GREY, ui.rgb(205, 127, 50), ui.rgb(200, 200, 210),
+           ui.rgb(255, 205, 0))
+MEDAL_N = ("NO MEDAL", "BRONZE", "SILVER", "GOLD")
+
+
+def medal_for(medals, ms, diff):
+    """Medal for a race time: the difficulty bonus applied, then compared
+    with the planet's gold / silver / bronze targets."""
+    if not ms:
+        return 0
+    t = ms / 1000 * DIFF_BONUS[diff]
+    g, s, b = medals
+    return 3 if t <= g else 2 if t <= s else 1 if t <= b else 0
 
 # wheel colour in the air = landing indicator
 GRADE_C = {
@@ -87,18 +111,31 @@ class OffRoadApp(App):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.track = tracks.desert()
-        self.diff = self._data().get("diff", P.NORMAL)
-        self.truck = P.Truck(self.track, tracks.START, self.diff)
-        self.state = TITLE
-        self._full = True
+        data = self._data()
+        self.diff = data.get("diff", P.NORMAL)
+        self.planet = data.get("planet", 0)
+        if not (0 <= self.planet < len(tracks.PLANETS)) or not self.unlocked(self.planet):
+            self.planet = 0
+        self.track = self.truck = None
         self._poly = array("h", [0] * 8)
         self._prev_rect = None
         self._hud_key = None
         self._feedback = None      # (text, colour, ms left)
-        self._precompute()
+        self.medal_won = 0         # medal won by the last race
+        self.unlocked_now = None   # planet unlocked by the last race
+        self._load_planet()
         self._new_race()
         self.state = TITLE
+
+    def _load_planet(self):
+        """Build the chosen planet (only one is kept in memory)."""
+        self.track = self.truck = None
+        self._sx = self._sy = self._ix = self._iy = None
+        gc.collect()
+        self.track = tracks.PLANETS[self.planet][1]()
+        self._precompute()
+        self.truck = P.Truck(self.track, tracks.START, self.diff)
+        self._full = True
 
     # ---------- planet geometry (computed once) ----------
     def _precompute(self):
@@ -139,9 +176,34 @@ class OffRoadApp(App):
     def _best(self):
         return self._data().get("best", {}).get(self._record_key(), 0)
 
+    def medal(self, i, d):
+        """Medal on planet i at difficulty d, from the best time there."""
+        name = tracks.PLANETS[i][0]
+        ms = self._data().get("best", {}).get("%s/%s" % (name, P.DIFFS[d][0]), 0)
+        return medal_for(tracks.MEDALS[name], ms, d)
+
+    def unlocked(self, i, d=None):
+        """Planet i at difficulty d is open: the first planet always, the
+        others after a medal on the planet before at the same difficulty.
+        Without d: open at any difficulty."""
+        if i == 0:
+            return True
+        if d is None:
+            return any(self.medal(i - 1, k) for k in range(len(P.DIFFS)))
+        return self.medal(i - 1, d) >= 1
+
+    def _open_diff(self):
+        """Keep the difficulty if it is open here, else the hardest open."""
+        if not self.unlocked(self.planet, self.diff):
+            for d in range(len(P.DIFFS) - 1, -1, -1):
+                if self.unlocked(self.planet, d):
+                    self.diff = d
+                    break
+
     def _save(self, best_ms=None):
         data = self._data()
         data["diff"] = self.diff
+        data["planet"] = self.planet
         if best_ms is not None:
             data.setdefault("best", {})[self._record_key()] = best_ms
         self.ctx.settings.set("offroad", data)
@@ -150,6 +212,7 @@ class OffRoadApp(App):
     def _new_race(self):
         self.truck = P.Truck(self.track, tracks.START, self.diff)
         self.race_ms = 0
+        self._speed_mark = 0
         self.lap = 1
         self.laps = []             # lap split times, ms
         self._lap_start = 0
@@ -163,6 +226,12 @@ class OffRoadApp(App):
         self.state = FINISH
         best = self._best()
         self.new_best = not best or self.race_ms < best
+        old = self.medal(self.planet, self.diff)
+        self.medal_won = medal_for(self.track.medals, self.race_ms, self.diff)
+        self.unlocked_now = None
+        if old == 0 and self.medal_won and self.planet + 1 < len(tracks.PLANETS):
+            self.unlocked_now = "%s %s" % (tracks.PLANETS[self.planet + 1][0],
+                                           P.DIFFS[self.diff][0])
         if self.new_best:
             self._save(self.race_ms)
         self._full = True
@@ -176,23 +245,47 @@ class OffRoadApp(App):
 
     def on_event(self, evt, val):
         st = self.state
+        step = 1 if val > 0 else -1
         if evt == LONG:
-            self.ctx.apps.pop()
+            if st == COUNT or st == RACE:
+                self._resume = st           # pause, with resume / quit
+                self.state = PAUSED
+                self._full = True
+            elif st == DIFF or st == PAUSED:
+                self.state = TITLE          # back to the planets (quit race)
+                self._full = True
+            else:
+                self.ctx.apps.pop()
         elif evt == ROTATE:
             if st == RACE:
                 self.truck.knob(val)
             elif st == COUNT:
                 self.truck.set_level(val)   # dial in a speed before GO
-            elif st == TITLE or st == FINISH:
-                # choose the difficulty for the next race
-                self.diff = (self.diff + (1 if val > 0 else -1)) % len(P.DIFFS)
-                self.state = TITLE
+            elif st == TITLE:
+                self.planet = (self.planet + step) % len(tracks.PLANETS)
+                self._load_planet()
+            elif st == DIFF:
+                self.diff = (self.diff + step) % len(P.DIFFS)
+                self._full = True
+            elif st == FINISH:
+                self.state = TITLE          # pick another planet
                 self._full = True
         elif evt == CLICK:
-            if st == TITLE or st == FINISH:
-                if st == TITLE and self._data().get("diff") != self.diff:
-                    self._save()            # remember the difficulty
+            if st == TITLE:
+                if self.unlocked(self.planet):
+                    self._open_diff()
+                    self.state = DIFF
+                    self._full = True
+            elif st == DIFF:
+                if not self.unlocked(self.planet, self.diff):
+                    return
+                data = self._data()
+                if data.get("diff") != self.diff or data.get("planet") != self.planet:
+                    self._save()            # remember planet and difficulty
                 self._new_race()
+            elif st == FINISH:
+                self.state = TITLE          # back to the planets
+                self._full = True
             elif st == RACE:
                 self.truck.jump()
             elif st == PAUSED:
@@ -383,16 +476,21 @@ class OffRoadApp(App):
         t = self.truck
         if st == COUNT:
             n = (self.count_ms + 999) // 1000
-            return ("SET SPEED", ui.GREY, "%d" % n, ui.WHITE, t.level)
+            return ("SET SPEED", ui.GREY, "%d" % n, ui.WHITE, t.level, 0)
         if self._feedback:
             line1, c1 = self._feedback[0], self._feedback[1]
         else:
             line1, c1 = "LAP %d/%d" % (min(self.lap, self.track.laps),
                                        self.track.laps), ui.GREY
-        return (line1, c1, fmt_time(self.race_ms), ui.WHITE, t.level)
+        # actual speed in half cruise levels (the mark under the bar); in
+        # the air the speed along the ground is not known, keep the last
+        if t.state == P.GROUND:
+            self._speed_mark = int(round(t.v / P.SPEED_STEP * 2))
+        return (line1, c1, fmt_time(self.race_ms), ui.WHITE, t.level,
+                getattr(self, "_speed_mark", 0))
 
     def _draw_hud(self, fb, content):
-        line1, c1, line2, c2, level = content
+        line1, c1, line2, c2, level, mark = content
         x, y, w, h = HUD_RECT
         fb.fill_rect(x, y, w, h, self.track.core_c)
         ui.text(fb, line1, CX, CY - 16, c1)
@@ -409,49 +507,108 @@ class OffRoadApp(App):
             else:
                 c = ui.GREEN if level >= lv else ui.DARK
             fb.fill_rect(x0 + i * 8, CY + 15, 6, 5, c)
+        # white mark under the bar: the actual speed (on ice it drifts away
+        # from the cruise speed)
+        mx = x0 + (mark - 2 * P.LEVEL_MIN) * 4 + 2
+        mx = min(max(mx, x0), x0 + n * 8 - 3)
+        fb.fill_rect(mx, CY + 21, 2, 3, ui.WHITE)
 
     # ---------- screens ----------
     def _band(self, fb, h):
         fb.fill_rect(20, CY - h // 2, 200, h, 0)
 
+    def _draw_medals(self, fb, y):
+        """E / N / H with this planet's medal at each difficulty: a dot in
+        the medal colour, a grey ring = none yet, dark = locked."""
+        for d in range(len(P.DIFFS)):
+            x = CX - 30 + d * 30
+            open_ = self.unlocked(self.planet, d)
+            ui.text(fb, P.DIFFS[d][0][0], x - 6, y, DIFF_C[d] if open_ else ui.DARK)
+            m = self.medal(self.planet, d)
+            if m:
+                fb.ellipse(x + 6, y, 4, 4, MEDAL_C[m], True)
+            else:
+                fb.ellipse(x + 6, y, 4, 4, ui.GREY if open_ else ui.DARK)
+
     def _draw_all(self, fb):
         fb.fill(0)
         self._draw_planet(fb)
         st = self.state
+        name = self.track.name
         if st == TITLE:
             self._draw_truck(fb)
+            self._band(fb, 92)
+            ui.text(fb, "ORBIT OFFROAD", CX, CY - 38, COLOR)
+            ui.text(fb, "< %s >" % name, CX, CY - 22, self.track.top_c, 2)
+            ui.text(fb, "%d/%d" % (self.planet + 1, len(tracks.PLANETS)),
+                    CX, CY - 6, ui.GREY)
+            self._draw_medals(fb, CY + 8)
+            if self.unlocked(self.planet):
+                ui.text(fb, "click: choose", CX, CY + 26, ui.GREY)
+            else:
+                ui.text(fb, "LOCKED", CX, CY + 22, ui.RED)
+                ui.text(fb, "medal on %s" % tracks.PLANETS[self.planet - 1][0],
+                        CX, CY + 34, ui.GREY)
+            return
+        if st == DIFF:
+            self._draw_truck(fb)
             self._band(fb, 84)
-            ui.text(fb, "ORBIT", CX, CY - 30, COLOR, 2)
-            ui.text(fb, "OFFROAD", CX, CY - 12, COLOR, 2)
-            ui.text(fb, "< %s >" % P.DIFFS[self.diff][0], CX, CY + 6,
-                    DIFF_C[self.diff])
+            ui.text(fb, name, CX, CY - 32, self.track.top_c, 2)
+            ui.text(fb, "< %s >" % P.DIFFS[self.diff][0], CX, CY - 12,
+                    DIFF_C[self.diff], 2)
+            if not self.unlocked(self.planet, self.diff):
+                ui.text(fb, "LOCKED", CX, CY + 6, ui.RED)
+                ui.text(fb, "medal on %s %s" % (tracks.PLANETS[self.planet - 1][0],
+                                                P.DIFFS[self.diff][0]),
+                        CX, CY + 18, ui.GREY)
+                return
+            bonus = ("time +10%", "", "time -10%")[self.diff]
+            if bonus:
+                ui.text(fb, bonus, CX, CY + 6, ui.GREY)
             best = self._best()
-            ui.text(fb, "%s  best %s" % (self.track.name,
-                                         fmt_time(best) if best else "-"),
-                    CX, CY + 20, ui.GREY)
-            ui.text(fb, "click: start", CX, CY + 32, ui.GREY)
+            ui.text(fb, "best %s" % (fmt_time(best) if best else "-"),
+                    CX, CY + 18, ui.GREY)
+            ui.text(fb, "click: start", CX, CY + 30, ui.GREY)
             return
         if st == FINISH:
-            self._band(fb, 84)
-            ui.text(fb, "FINISH", CX, CY - 32, ui.GREEN, 2)
-            ui.text(fb, fmt_time(self.race_ms), CX, CY - 12, ui.WHITE, 2)
-            fast = min(self.laps) if self.laps else 0
-            ui.text(fb, "%s  best lap %s" % (P.DIFFS[self.diff][0], fmt_time(fast)),
-                    CX, CY + 6, ui.GREY)
-            if self.new_best:
-                ui.text(fb, "NEW RECORD!", CX, CY + 18, ui.YELLOW)
+            self._band(fb, 100)
+            ui.text(fb, "FINISH", CX, CY - 42, ui.GREEN, 2)
+            ui.text(fb, fmt_time(self.race_ms), CX, CY - 24, ui.WHITE, 2)
+            # how the medal was judged: the time after the difficulty bonus
+            adj = self.race_ms * DIFF_BONUS[self.diff]
+            if self.diff == P.NORMAL:
+                judged = "NORMAL"
             else:
-                ui.text(fb, "record %s" % fmt_time(self._best()), CX, CY + 18,
+                judged = "%s %s = %s" % (P.DIFFS[self.diff][0],
+                                         ("+10%", "", "-10%")[self.diff],
+                                         fmt_time(adj))
+            ui.text(fb, judged, CX, CY - 8, DIFF_C[self.diff])
+            ui.text(fb, MEDAL_N[self.medal_won], CX, CY + 4, MEDAL_C[self.medal_won])
+            if self.medal_won < 3:
+                # the next medal up: its target and how far off this run was
+                target = self.track.medals[2 - self.medal_won]
+                ui.text(fb, "%s %s: %.1fs to go" % (
+                    MEDAL_N[self.medal_won + 1], fmt_time(target * 1000),
+                    adj / 1000 - target), CX, CY + 16, ui.GREY)
+            if self.unlocked_now:
+                ui.text(fb, "%s UNLOCKED!" % self.unlocked_now, CX, CY + 28,
+                        ui.CYAN)
+            elif self.new_best:
+                ui.text(fb, "NEW RECORD!", CX, CY + 28, ui.YELLOW)
+            else:
+                ui.text(fb, "record %s" % fmt_time(self._best()), CX, CY + 28,
                         ui.GREY)
-            ui.text(fb, "click: again", CX, CY + 30, ui.GREY)
+            ui.text(fb, "click: planets", CX, CY + 40, ui.GREY)
             return
         self._draw_truck(fb)
         content = self._hud_content()
         self._draw_hud(fb, content)
         self._hud_key = content
         if st == PAUSED:
-            self._band(fb, 24)
-            ui.text(fb, "PAUSED", CX, CY, ui.WHITE, 2)
+            self._band(fb, 48)
+            ui.text(fb, "PAUSED", CX, CY - 12, ui.WHITE, 2)
+            ui.text(fb, "click: resume", CX, CY + 4, ui.GREY)
+            ui.text(fb, "long: quit race", CX, CY + 16, ui.GREY)
 
     def render(self, display):
         fb = display.fb

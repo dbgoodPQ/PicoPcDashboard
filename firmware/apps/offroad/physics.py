@@ -19,24 +19,32 @@ LEVEL_MAX = 6
 ENGINE = 170.0         # max acceleration toward the cruise speed, px/s^2
 BRAKE = 220.0          # max deceleration toward the cruise speed
 CRUISE_GAIN = 4.0      # how hard the engine chases the cruise speed
+SLIDE_S = 1.0          # s of sliding after a landing, x (1 - grip): on ice
+                       # the cruise control only grips again after this
 JUMP_BASE = 50.0       # outward speed added by a jump, px/s ...
 JUMP_SPEED = 0.6       # ... plus this x the truck's speed: fast = long jump
 JUMP_BUFFER = 0.25     # s: a click this long before touching down jumps
                        # again right on landing (chain jumps)
 R_MAX = 112            # soft ceiling: the screen edge is at 119
 LEAN_STEP = 15         # degrees per knob click in the air
-PREDICT_STEP = 0.02    # s, landing-spot prediction at takeoff
+PREDICT_STEP = 0.01    # s, landing-spot prediction at takeoff
 PREDICT_MAX = 3.0      # s, longest flight considered
 TAKEOFF_GAP = 0.6      # px the ground must fall away before we fly
-WALL = 55              # degrees: ground steeper than this ahead is a wall
+WALL = 55              # degrees (= tracks.STEEP): ground steeper than this ahead is a wall
 BUMP_V = 20.0          # px/s: slower than this a wall only bounces you back
+TIP_MAX = 350.0        # deg/s: rolling slowly off a ledge (ground dropping
+TIP_V = 100.0          # steeper than WALL) tips the nose down; no tipping
+                       # from TIP_V px/s on (you fly off instead)
+TIP_G = 260.0          # gravity TIP_MAX is set for (desert)
+LEDGE_VT = 30.0        # px/s: at least this forward speed off a ledge, so
+                       # the truck clears the drop instead of sliding down it
 
 # Difficulty: name, gyro (auto-levelling in the air, degrees/s toward the
 # landing slope; the player's lean adds on top), landing angle limits
 # (perfect / ok / rough, degrees; beyond rough = crash), landing indicator
 DIFFS = (
     ("EASY", 60.0, 15, 35, 65, True),
-    ("NORMAL", 25.0, 10, 22, 40, True),
+    ("NORMAL", 10.0, 10, 20, 35, True),
     ("HARD", 0.0, 8, 20, 35, False),
 )
 NORMAL = 1
@@ -67,10 +75,12 @@ class Truck:
         self.r = self.track.surface(self.a)
         self.v = 0.0
         self.vt = self.vr = 0.0
-        self.tilt = self.track.slope(self.a)
+        self.tilt = self.track.ground_slope(self.a)
         self.state = GROUND
         self.crash_ms = 0
         self.jump_buf = 0.0
+        self.slide = 0.0
+        self.tip = 0.0
         self.land_a = self.a
         self.land_slope = self.tilt
 
@@ -109,17 +119,27 @@ class Truck:
             self.crash_ms -= h * 1000
             self.tilt += 720 * h          # tumble
             if self.crash_ms <= 0:
-                self.respawn(self.a - RESPAWN_BACK)
-                return -RESPAWN_BACK
+                a_crash = self.a
+                self.respawn(self._respawn_spot())
+                return ang_diff(self.a, a_crash)
             return 0.0
 
         if self.state == GROUND:
-            s = tr.slope(self.a)
+            s = tr.ground_slope(self.a)
             target = self.level * SPEED_STEP if engine_on else 0.0
             pull = tr.g * math.sin(s * D2R)        # gravity along the slope
             # cruise control: hold the speed, pushing harder uphill (up to
-            # the engine's limit) and braking downhill
-            acc = clamp((target - self.v) * CRUISE_GAIN + pull, -BRAKE, ENGINE)
+            # the engine's limit) and braking downhill. Low grip (ice):
+            # speed changes slowly, and not at all while sliding.
+            if self.slide > 0:
+                self.slide -= h
+                chase = 0.0
+            else:
+                chase = (target - self.v) * CRUISE_GAIN * tr.grip
+            # weak engine / brakes on low grip: you speed up downhill and
+            # slow down uphill whatever the cruise control wants
+            lim = (1 + tr.grip) / 2
+            acc = clamp(chase + pull, -BRAKE * lim, ENGINE * lim)
             acc -= pull
             self.v += acc * h
             # move as a free body from the ground along the slope...
@@ -134,6 +154,25 @@ class Truck:
                 else:
                     self.v = -self.v * 0.5
                 return 0.0
+            # a ledge ahead (ramp edge, back of a spike): roll off it. Slowly,
+            # the front goes over first and the truck tips nose down.
+            k = 1 if self.v > 0 else -1
+            if (self.v != 0 and tr.slope(na) * k < -WALL and
+                    tr.height(na) < tr.height(self.a)):
+                # leave along the ground we were on, not along the drop
+                s = tr.slope(self.a - k)
+                vt = self.v * math.cos(s * D2R)
+                vr = self.v * math.sin(s * D2R)
+                if abs(vt) < LEDGE_VT:
+                    vt = LEDGE_VT * k
+                self.vt, self.vr = vt, vr
+                self.a = na % 360
+                self.tilt = s
+                self._take_off()
+                # gravity tips the truck: slower in low gravity
+                self.tip = TIP_MAX * tr.g / TIP_G * max(0.0, 1 - abs(self.v) / TIP_V) * (
+                    1 if self.v > 0 else -1)
+                return 0.0
             nr = self.r + (vr + (vt * vt / self.r - tr.g) * h) * h
             ground = tr.surface(na)
             if nr > ground + TAKEOFF_GAP:
@@ -144,7 +183,7 @@ class Truck:
                 self._take_off()
             else:
                 self.a, self.r = na % 360, ground
-                self.tilt = tr.slope(self.a)
+                self.tilt = tr.ground_slope(self.a)
         else:  # AIR
             r = self.r
             if self.jump_buf > 0:
@@ -152,7 +191,7 @@ class Truck:
             # gyro: turn slowly toward the slope we are going to land on
             d = ang_diff(self.land_slope, self.tilt)
             g = self.gyro * h
-            self.tilt += clamp(d, -g, g)
+            self.tilt += clamp(d, -g, g) - self.tip * h
             self.vr += (self.vt * self.vt / r - tr.g) * h   # gravity + spin
             self.vt -= self.vr * self.vt / r * h            # angular momentum
             self.a += self.vt * h / r / D2R
@@ -172,6 +211,7 @@ class Truck:
         """Now airborne: work out where we will come down. The flight path
         does not depend on the lean, so this is done once per jump."""
         self.state = AIR
+        self.tip = 0.0
         tr = self.track
         a, r, vt, vr = self.a, self.r, self.vt, self.vr
         h = PREDICT_STEP
@@ -203,7 +243,21 @@ class Truck:
         judged against the predicted landing spot. Shown on the wheels."""
         return self._grade(abs(ang_diff(self.tilt, self.land_slope)))
 
+    def _respawn_spot(self):
+        """RESPAWN_BACK degrees back from the crash, but never behind a
+        ledge: restarting slowly in front of one would just crash again."""
+        k = self.crash_dir
+        tr = self.track
+        back = self.a - RESPAWN_BACK * k
+        for i in range(RESPAWN_BACK):
+            x = back + i * k
+            if tr.slope(x) * k < -WALL:
+                return x + 3 * k          # just past the drop
+        return back
+
     def _crash(self):
+        moving = self.v if self.state == GROUND else self.vt
+        self.crash_dir = -1 if moving < 0 else 1
         self.state = CRASHED
         self.crash_ms = CRASH_MS
         self.v = 0.0
@@ -229,5 +283,6 @@ class Truck:
         self.v = v
         self.tilt = s
         self.state = GROUND
+        self.slide = SLIDE_S * (1 - self.track.grip)
         if self.jump_buf > 0:          # clicked just before touching down
             self.jump()

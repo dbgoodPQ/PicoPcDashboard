@@ -67,6 +67,11 @@ ev(LONG)
 for name in ("Snake", "Defender", "Orbit OffRoad"):
     open_item(name)
     ev(CLICK)
+    if name == "Orbit OffRoad":
+        ev(CLICK)                     # planet -> difficulty -> race
+        frames(60)
+        ev(LONG)                      # pause
+        ev(LONG)                      # quit the race -> planets
     frames(60)
     ev(LONG)
 check("apps.offroad.physics" in sys.modules, "OffRoad package loaded while in Games")
@@ -147,4 +152,22 @@ for f in range(20000):
         ctx.link.bump(cpu=random.randint(0, 100), ram=random.randint(0, 100))
     frames()
 check(True, "20000 random frames without an exception")
+
+print("source files")
+# MicroPython does not skip a UTF-8 byte-order mark: a file starting with
+# one fails on the Pico ("name '﻿' isn't defined") while CPython runs it
+import os                                     # noqa: E402
+fw = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+bom = []
+n = 0
+for root, dirs, files in os.walk(fw):
+    dirs[:] = [d for d in dirs if d not in ("tests", "__pycache__")]
+    for f in files:
+        if f.endswith(".py"):
+            n += 1
+            with open(os.path.join(root, f), "rb") as fh:
+                if fh.read(3) == b"\xef\xbb\xbf":
+                    bom.append(os.path.relpath(os.path.join(root, f), fw))
+check(not bom, "no firmware file starts with a byte-order mark (%d checked) %s"
+      % (n, " ".join(bom)))
 print("SMOKE OK")

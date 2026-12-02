@@ -22,7 +22,8 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 9 | Review: redraw only on change, bounded memory (no more MemoryError), crash log + restart, running timers in the menu, score reset, precompiled .mpy firmware | ✅ tested on hardware |
 | 9b | Review 2: games/tools load only when opened, frozen firmware build (91 KB free RAM, was ~30 KB), PC Stats partial redraw (2-5x faster), PC-side tests, agent fixes | ✅ tested on hardware |
 | 10a | Orbit OffRoad: truck racing around a planet (cruise control, speed-scaled jumps with jump buffer, lean to land), rock spikes, Easy/Normal/Hard, Desert planet, 5 laps, record per difficulty | ✅ tested on hardware |
-| 10b | Orbit OffRoad: obstacles, coins, 5 planets, medals + unlocks, planet select | planned |
+| 10b-1 | Orbit OffRoad: planet select, Moon (low gravity) + Ice (low grip), medals (difficulty bonus) + unlocks per difficulty, pause / quit race, nose-dive off ledges | ✅ tested on hardware |
+| 10b-2 | Orbit OffRoad: mud, boost pads, lava, Jungle + Volcano planets, coins | planned |
 | 10c | Orbit OffRoad: garage upgrades, results screen, effects | planned |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
@@ -53,6 +54,14 @@ Orbit OffRoad: on the ground, rotate = cruise control (clockwise faster,
 anticlockwise slower / reverse) and click = jump; in the air, rotate = lean the
 truck (match the ground's slope to land: perfect landings give a speed boost,
 bad ones crash and cost time). During the 3-2-1 countdown you can dial in a speed.
+Rock spikes must be jumped. Rolling slowly off a ramp edge tips the truck
+nose-down: lean back or crash. Pick a planet (rotate, click), then the difficulty
+(Easy / Normal / Hard; long press = back to the planets). Each planet has
+bronze / silver / gold times; Easy counts your time +10 %, Hard -10 %. A medal
+on a planet at a difficulty unlocks that difficulty on the next planet (the
+Desert is open on all three). Long press in a race pauses it (click =
+resume, long press again = quit to the planets); long press on the planets
+leaves the game.
 
 ## Hardware
 
