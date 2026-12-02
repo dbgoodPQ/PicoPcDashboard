@@ -33,11 +33,12 @@ LAVA_TOP_C = ui.rgb(255, 210, 0)
 class Track:
     def __init__(self, name, r0, gravity, laps, dunes, ramps, spikes,
                  core_c, soil_c, top_c, rock_c, grip=1.0, medals=(0, 0, 0),
-                 mud=(), boosts=(), pits=()):
+                 mud=(), boosts=(), pits=(), shapes=(), gaps=(), land_tol=1.0):
         self.name = name
         self.r0 = r0
         self.g = gravity
         self.grip = grip          # 1 = normal; lower = ice (slow to change speed)
+        self.land_tol = land_tol  # x the landing angle limits (ice: stricter)
         self.medals = medals      # gold / silver / bronze target times, s
         self.laps = laps
         self.core_c = core_c      # planet inside
@@ -48,6 +49,8 @@ class Track:
         self.mud = mud            # (start, length): slows you down
         self.boosts = boosts      # start angles of boost pads
         self.pits = pits          # (start, length, depth): lava, jump it
+        self.gaps = gaps          # (start, length, depth): lava right after
+                                  # a ramp: fly over it fast enough
         h = array("f", [0.0] * 360)
         for d in range(360):
             a = d * ui.D2R
@@ -58,12 +61,27 @@ class Track:
             off = abs(ui.ang_diff(d, START))
             if off < FLAT + 10:
                 k = max(0.0, (off - FLAT) / 10)
+                k = k * k * (3 - 2 * k)       # smooth: no kink to fly off
                 v = v * k + _base(dunes) * (1 - k)
             h[d] = v
         for at, length, height in ramps:
             for i in range(length + 1):
                 h[(at + i) % 360] += height * i / length
+        for at, pts in shapes:
+            # a hill drawn as (degree, height px) points joined by lines
+            for j in range(len(pts) - 1):
+                (d0, h0), (d1, h1) = pts[j], pts[j + 1]
+                for d in range(d0, d1):
+                    h[(at + d) % 360] += h0 + (h1 - h0) * (d - d0) / (d1 - d0)
+            h[(at + pts[-1][0]) % 360] += pts[-1][1]
         kind = bytearray(360)
+        for at, length, depth in gaps:
+            # lava below both rims: too slow off the ramp and you fall in
+            level = min(h[at % 360], h[(at + length) % 360]) - depth
+            for i in range(1, length):
+                h[(at + i) % 360] = level
+            for i in range(length):
+                kind[(at + i) % 360] = LAVA
         for at, length, depth in pits:
             # a dip filled with lava `depth` px below the near rim, steep
             # sides, touching the lava = crash. The far rim is a raised lip
@@ -140,11 +158,13 @@ SPIKE_CLEAR_S = 0.4
 
 
 def desert(spikes=True):
+    # three ramps and a tabletop (clear it flat out, land on the far slope)
     return Track(
         "DESERT", r0=60, gravity=260.0, laps=5,
         dunes=((7, 3, 0.4), (4, 7, 1.9), (2, 13, 0.7)),
         # (start angle, length in degrees, height in px)
-        ramps=((318, 13, 9), (20, 10, 7), (95, 15, 11), (215, 12, 9)),
+        ramps=((318, 13, 9), (20, 10, 7), (215, 12, 9)),
+        shapes=(DESERT_TABLE,),
         # rock spikes (start angles): jump them or crash
         # (on flat / downhill ground: a spike on an upslope is hard to
         # clear because a jump lands on the rising ground in front of it)
@@ -164,7 +184,8 @@ def moon(spikes=True):
     return Track(
         "MOON", r0=60, gravity=140.0, laps=5,
         dunes=((7, 3, 1.2), (4, 5, 0.3)),
-        ramps=((32, 12, 18), (202, 14, 16)),     # steep: you leave nose-high
+        # two big kickers: steep, you leave nose-high and lean a lot
+        ramps=((32, 12, 18), (202, 14, 16)),
         spikes=MOON_SPIKES if spikes else (),
         core_c=ui.rgb(60, 60, 75),
         soil_c=ui.rgb(165, 165, 175),
@@ -176,11 +197,12 @@ def moon(spikes=True):
 
 def ice(spikes=True):
     # low grip: speed changes slowly (weak engine and brakes), landings
-    # slide. Only 2 ramps: long icy stretches with spikes you must jump.
+    # slide and must be cleaner. A ramp and a step-down onto a downhill.
     return Track(
-        "ICE", r0=60, gravity=260.0, grip=0.35, laps=5,
+        "ICE", r0=60, gravity=260.0, grip=0.35, land_tol=0.75, laps=5,
         dunes=((6, 2, 2.5), (3, 4, 0.9)),
-        ramps=((20, 14, 10), (190, 14, 10)),
+        ramps=((190, 14, 10),),
+        shapes=(ICE_STEP,),
         spikes=ICE_SPIKES if spikes else (),
         core_c=ui.rgb(40, 70, 115),
         soil_c=ui.rgb(185, 220, 245),
@@ -191,12 +213,13 @@ def ice(spikes=True):
 
 
 def jungle(spikes=True):
-    # lots of small bumps and mud patches: hop the mud to keep your speed;
-    # a boost pad before the big ramp. (spikes=False: no spikes / pits)
+    # whoops (a row of bumps), mud in the landing zones (hop it to keep
+    # your speed), a boost pad up the ramp. (spikes=False: no spike)
     return Track(
         "JUNGLE", r0=60, gravity=260.0, laps=5,
         dunes=JUNGLE_DUNES,
         ramps=JUNGLE_RAMPS,
+        shapes=(JUNGLE_WHOOPS,),
         spikes=JUNGLE_SPIKES if spikes else (),
         mud=JUNGLE_MUD,
         boosts=JUNGLE_BOOSTS,
@@ -209,14 +232,16 @@ def jungle(spikes=True):
 
 
 def volcano(spikes=True):
-    # heavy gravity: short, sharp jumps that come down fast; lava pits to
-    # jump across (boost pads before the long ones)
+    # heavy gravity: short, sharp jumps that come down hard (cleaner
+    # landings); lava pits to jump, and a ramp over a lava gap (with a boost
+    # pad before it). (spikes=False: no lava at all)
     return Track(
-        "VOLCANO", r0=60, gravity=360.0, laps=5,
+        "VOLCANO", r0=60, gravity=360.0, land_tol=0.75, laps=5,
         dunes=VOLCANO_DUNES,
         ramps=VOLCANO_RAMPS,
         spikes=VOLCANO_SPIKES if spikes else (),
         pits=VOLCANO_PITS if spikes else (),
+        gaps=VOLCANO_GAPS if spikes else (),
         boosts=VOLCANO_BOOSTS,
         core_c=ui.rgb(90, 20, 10),
         soil_c=ui.rgb(70, 62, 60),
@@ -228,23 +253,35 @@ def volcano(spikes=True):
 
 # layouts, spikes and medal times: medals = autopilot time on Normal
 # + 15 % / 35 % / 60 % (rounded to 0.5 s; see test_offroad.py)
-MOON_SPIKES = (172, 325)
-ICE_SPIKES = (140, 320)
-JUNGLE_DUNES = ((5, 4, 0.7), (3, 9, 2.1), (2, 17, 1.3))
-JUNGLE_RAMPS = ((80, 13, 10), (176, 16, 8))
-JUNGLE_SPIKES = (325,)
-JUNGLE_MUD = ((140, 22), (240, 22), (352, 20), (30, 14))
-JUNGLE_BOOSTS = (68,)
+MOON_SPIKES = (26, 184)
+# tabletop: up, a long flat top, down. Clear it (jump at the lip) and land
+# on the far slope, or land on the top and lose speed
+# step-down: a long gentle climb, then a drop onto a downhill. Land on the
+# downhill nose-down; a bad landing slides on the ice
+ICE_STEP = (80, ((0, 0), (24, 12), (25, 7), (75, -5), (90, 0)))
+DESERT_TABLE = (92, ((0, 0), (10, 10), (36, 10), (48, 0)))
+ICE_SPIKES = (30,)
+JUNGLE_DUNES = ((5, 4, 0.7), (3, 9, 2.1))
+JUNGLE_RAMPS = ((98, 13, 10),)
+# whoops: a row of bumps. Flat out they throw you from crest to crest
+# (rough landings); slow down to roll them, or fly the whole row
+JUNGLE_WHOOPS = (25, ((0, 0), (5, 4), (10, 0), (15, 4), (20, 0), (25, 4), (30, 0),
+                       (35, 4), (40, 0), (45, 4), (50, 0)))
+JUNGLE_SPIKES = (236,)
+JUNGLE_MUD = ((145, 22), (250, 20), (300, 20))
+JUNGLE_BOOSTS = (96,)
 VOLCANO_DUNES = ((6, 3, 0.2), (3, 6, 1.1))
-VOLCANO_RAMPS = ((320, 12, 10), (60, 12, 10), (170, 12, 10))
+VOLCANO_RAMPS = ((60, 12, 10), (170, 12, 10))
 VOLCANO_SPIKES = ()
-VOLCANO_PITS = ((44, 8, 5), (150, 9, 5), (300, 8, 5))
-VOLCANO_BOOSTS = (136,)
-MEDALS_DESERT = (37.0, 43.0, 51.0)
-MEDALS_MOON = (39.0, 46.0, 54.5)
-MEDALS_ICE = (32.5, 38.5, 45.5)
-MEDALS_JUNGLE = (36.5, 43.0, 51.0)
-MEDALS_VOLCANO = (27.5, 32.0, 38.0)
+# a ramp straight over a lava gap: too slow and you fall short into it
+VOLCANO_GAPS = ((72, 10, 6),)
+VOLCANO_PITS = ((20, 8, 5), (158, 8, 5))
+VOLCANO_BOOSTS = (52, 136)
+MEDALS_DESERT = (36.0, 42.0, 50.0)
+MEDALS_MOON = (34.0, 40.0, 47.5)
+MEDALS_ICE = (31.0, 36.5, 43.0)
+MEDALS_JUNGLE = (37.0, 43.5, 51.5)
+MEDALS_VOLCANO = (26.5, 31.5, 37.0)
 
 # the planets in unlock order: (name, builder)
 PLANETS = (("DESERT", desert), ("MOON", moon), ("ICE", ice),

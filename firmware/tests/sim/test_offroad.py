@@ -5,9 +5,15 @@
 # - leaning hard the wrong way crashes; a crash puts the truck back
 # - driving into a spike crashes; crawling into it only bounces back
 # - jumps never leave the screen; reverse drives backwards
+# - spikes / lava pits: placed clear of landings, must be jumped, with wide
+#   enough jump windows; mud, boost pads, lava behave
+# - every real flight needs a lean on Normal; each planet's signature hill
+#   (tabletop, kicker, step-down, whoops, lava gap) works as designed
 # - the app runs a whole race (difficulty choice, countdown, laps, finish,
 #   record saved per difficulty)
 # Run: python firmware/tests/sim/test_offroad.py
+
+import copy
 
 import _stubs
 from _stubs import check
@@ -115,7 +121,7 @@ def to_top_speed(make):
 desert_s, ice_s = to_top_speed(tracks.desert), to_top_speed(tracks.ice)
 check(ice_s > 2 * desert_s, "ICE: slow to speed up (%.1f s to top speed, desert %.1f s)"
       % (ice_s, desert_s))
-t = P.Truck(tracks.ice(), 0)
+t = P.Truck(tracks.ice(spikes=False), 0)
 t.state, t.r, t.vt, t.vr, t.tilt = P.AIR, t.track.surface(0) + 1, 60.0, -10.0, t.track.wide_slope(0)
 t.level = 0                                  # cruise wants to stop...
 while t.state == P.AIR:
@@ -274,10 +280,20 @@ for _, make in tracks.PLANETS:
 
 
 
+def run_up(track, sp, back):
+    """Start angle `back` degrees before sp, or just past an obstacle that
+    is closer."""
+    for o, w, _ in obstacles(track):
+        gap = (sp - (o + w)) % 360           # from its end to this one
+        if 0 < gap < back + 2:
+            back = gap - 2
+    return (sp - back) % 360
+
+
 def hits_spike(track, sp, n=tracks.SPIKE_W):
     """Top speed, never jumping, from 60 degrees before the spike (or pit
-    of n degrees): crash in it?"""
-    t = P.Truck(track, (sp - 60) % 360, NORMAL)
+    of n degrees): crash in it? (Starts past any obstacle in between.)"""
+    t = P.Truck(track, run_up(track, sp, 60), NORMAL)
     t.level = P.LEVEL_MAX
     t.v = P.LEVEL_MAX * P.SPEED_STEP
     for _ in range(int(3 / H)):
@@ -311,7 +327,7 @@ def spike_trial(track, spike, level, before, rescue=False, n=4):
     """Drive at `level` toward `spike`, jump `before` degrees ahead of it.
     rescue: click again just before touching down (jump buffer).
     Returns True if the truck gets past the spike without crashing."""
-    t = P.Truck(track, (spike - 75) % 360, NORMAL)
+    t = P.Truck(track, run_up(track, spike, 75), NORMAL)
     t.level = level
     t.v = level * P.SPEED_STEP
     jumped = rescued = False
@@ -362,34 +378,46 @@ for pname, make in tracks.PLANETS:
 print("every flight needs a lean")
 
 
-def flights(make, diff, lean):
-    """Landing grades of lap 2 at top speed, jumping what must be jumped."""
+def flights(make, diff):
+    """Lap 2 at top speed, leaning well and jumping what must be jumped.
+    At every takeoff the same flight is also flown without leaning. Returns
+    the landing grades (leaning, not leaning) of real flights (FLIGHT_MIN
+    degrees or more, not crest hops)."""
     tr_ = make()
     t = P.Truck(tr_, tracks.START, diff)
     t.level = P.LEVEL_MAX
-    grades = []
+    lean, still = [], []
     s = 0.0
     while t.progress < 720 and s < 40:
-        if lean and t.state == P.AIR:
+        was = t.state
+        if t.state == P.AIR:
             d = t.land_slope - t.tilt
             if abs(d) >= P.LEAN_STEP / 2:
                 t.knob(-1 if d > 0 else 1)
         if t.state == P.GROUND and spike_ahead(t):
             t.jump()
+        a0 = t.a
         t.last_land = P.LAND_NONE
         t.progress += t.step(H)
         s += H
-        if t.last_land and t.progress > 360:
-            grades.append(t.last_land)
-    return grades
+        if was == P.GROUND and t.state == P.AIR and t.progress > 360:
+            ghost = copy.copy(t)            # the same flight, hands off
+            while ghost.state == P.AIR:
+                ghost.last_land = P.LAND_NONE
+                ghost.step(H)
+            if (ghost.a - a0) % 360 >= FLIGHT_MIN:
+                still.append(ghost.last_land or P.LAND_CRASH)
+        if t.last_land and t.progress > 360 and len(lean) < len(still):
+            lean.append(t.last_land)
+    return lean, still
 
 
+FLIGHT_MIN = 20
 for pname, make in tracks.PLANETS:
-    g0 = flights(make, NORMAL, False)
+    g1, g0 = flights(make, NORMAL)
     bad = sum(1 for x in g0 if x >= P.LAND_ROUGH)
     check(bad * 2 >= len(g0), "%s NORMAL: not leaning lands rough / crashes on most "
           "flights (%d of %d)" % (pname, bad, len(g0)))
-    g1 = flights(make, NORMAL, True)
     good = sum(1 for x in g1 if x <= P.LAND_OK)
     check(good * 4 >= len(g1) * 3, "%s NORMAL: leaning right lands them (%d of %d "
           "perfect / ok)" % (pname, good, len(g1)))
@@ -435,7 +463,7 @@ in_mud = [v for a, v in sp if 0 <= (a - m0) % 360 < mn]
 check(not in_mud, "hopping over the mud keeps the speed")
 b0 = jg.boosts[0]
 t, sp, _ = run(jg, b0 - 20, P.LEVEL_MAX, 0.6)
-check(max(v for a, v in sp) > P.LEVEL_MAX * P.SPEED_STEP * 1.25,
+check(max(v for a, v in sp) > P.LEVEL_MAX * P.SPEED_STEP * 1.15,   # (on a climb)
       "a boost pad pushes past the cruise speed (%.0f px/s)" % max(v for a, v in sp))
 vo = tracks.volcano()
 for at, n, _ in vo.pits:
@@ -499,6 +527,110 @@ t.level = P.LEVEL_MIN
 for _ in range(240):
     t.progress += t.step(H)
 check(t.progress < 0, "reverse drives backwards")
+
+print("signature hills")
+
+
+def ride(make, a0, a1, level, lean=True, obstacles=False):
+    """From a0 at `level` (at speed) to a1. Returns the
+    time, the flights [(takeoff, landing, grade, speed after)], and
+    whether it crashed (it stops there)."""
+    t = P.Truck(make(spikes=obstacles), a0, NORMAL)
+    t.level = level
+    t.v = level * P.SPEED_STEP
+    s = 0.0
+    out = []
+    take = None
+    while s < 8:
+        was = t.state
+        a = t.a
+        if lean and t.state == P.AIR:
+            d = t.land_slope - t.tilt
+            if abs(d) >= P.LEAN_STEP / 2:
+                t.knob(-1 if d > 0 else 1)
+        t.last_land = P.LAND_NONE
+        t.step(H)
+        s += H
+        if was == P.GROUND and t.state == P.AIR:
+            take = a
+        if t.last_land:
+            out.append((take, t.a, t.last_land, t.v))
+        if t.state == P.CRASHED:
+            return s, out, True
+        if t.state == P.GROUND and 0 < (t.a - a1) % 360 < 90:
+            break
+    return s, out, False
+
+
+def lands_in(out, lo, hi):
+    return [f for f in out if 0 <= (f[1] - lo) % 360 <= hi - lo]
+
+
+# Desert tabletop: flat out you clear the top and land on the far slope;
+# slower you land on the top
+at, pts = tracks.DESERT_TABLE
+up, top_end, end = at + pts[1][0], at + pts[2][0], at + pts[3][0]
+s6, f6, c6 = ride(tracks.desert, at - 15, end + 20, P.LEVEL_MAX)
+s4, f4, c4 = ride(tracks.desert, at - 15, end + 20, 4)
+check(not c6 and lands_in(f6, top_end, end + 3),
+      "DESERT tabletop: flat out clears the top, lands on the far slope (%s)"
+      % ["%.0f" % f[1] for f in f6])
+check(not c4 and lands_in(f4, up, top_end),
+      "DESERT tabletop: at level 4 you land on the top (%s)" % ["%.0f" % f[1] for f in f4])
+_, f, c = ride(tracks.desert, at - 15, end + 20, P.LEVEL_MAX, lean=False)
+check(c, "DESERT tabletop: flat out without leaning crashes")
+
+# Moon kicker: a long flight that needs a big lean
+_, f, c = ride(tracks.moon, 10, 120, P.LEVEL_MAX)
+kick = [x for x in f if x[0] is not None and 40 <= x[0] <= 46]
+check(not c and kick and (kick[0][1] - kick[0][0]) % 360 >= 50,
+      "MOON kicker: a long flight (%s deg)" % ["%.0f" % ((x[1] - x[0]) % 360) for x in kick])
+_, f, c = ride(tracks.moon, 10, 120, P.LEVEL_MAX, lean=False)
+check(c, "MOON kicker: without leaning it crashes")
+
+# Ice step-down: land on the downhill (speed up), not leaning crashes
+at, pts = tracks.ICE_STEP
+drop, bottom = at + pts[1][0], at + pts[3][0]
+_, f, c = ride(tracks.ice, at - 10, bottom + 15, P.LEVEL_MAX)
+down = lands_in(f, drop, bottom)
+check(not c and down and down[0][3] > P.LEVEL_MAX * P.SPEED_STEP,
+      "ICE step-down: flat out you land on the downhill and speed up (%s)"
+      % ["%.0f at %.0f px/s" % (x[1], x[3]) for x in f])
+_, f, c = ride(tracks.ice, at - 10, bottom + 15, P.LEVEL_MAX, lean=False)
+check(c, "ICE step-down: flat out without leaning crashes")
+
+# Jungle whoops: flat out they throw you about (rough without leaning);
+# crawling you roll through on the ground
+at, pts = tracks.JUNGLE_WHOOPS
+end = at + pts[-1][0]
+_, f, c = ride(tracks.jungle, at - 10, end + 5, P.LEVEL_MAX, lean=False)
+check(c or any(x[2] >= P.LAND_ROUGH for x in f),
+      "JUNGLE whoops: flat out without leaning lands rough / crashes (%s)"
+      % "".join("-PORC"[x[2]] for x in f))
+_, f, c = ride(tracks.jungle, at - 10, end + 5, 2)
+check(not c and not f, "JUNGLE whoops: at level 2 you roll through on the ground")
+
+# Volcano gap: too slow falls in the lava, from level 3 you clear it
+at, n, _ = tracks.VOLCANO_GAPS[0]
+_, f, c = ride(tracks.volcano, at - 30, at + n + 20, 1, obstacles=True)
+check(c, "VOLCANO gap: crawling up the ramp falls into the lava")
+for lv in (3, 4, 5, 6):
+    _, f, c = ride(tracks.volcano, at - 30, at + n + 20, lv, obstacles=True)
+    check(not c, "VOLCANO gap: level %d clears it (lands at %s)"
+          % (lv, ["%.0f" % x[1] for x in f]))
+t = P.Truck(tracks.volcano(), at - 20, NORMAL)     # crawl in...
+t.level = 1
+for _ in range(int(8 / H)):
+    t.step(H)
+    if t.state == P.CRASHED:
+        break
+for _ in range(int(1.2 / H)):                       # ...respawn...
+    t.step(H)
+t.level = P.LEVEL_MAX                               # ...and go flat out
+_, f, c = ride(tracks.volcano, t.a, at + n + 20, P.LEVEL_MAX, obstacles=True)
+check(t.state == P.GROUND and (at - t.a) % 360 >= 20 and not c,
+      "VOLCANO gap: after falling in, from the respawn (%.0f deg back) you "
+      "clear it" % ((at - t.a) % 360))
 
 print("race flow")
 _stubs.temp_settings_file()

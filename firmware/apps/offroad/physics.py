@@ -37,28 +37,33 @@ TIP_MAX = 350.0        # deg/s: rolling slowly off a ledge (ground dropping
 TIP_V = 100.0          # steeper than WALL) tips the nose down; no tipping
                        # from TIP_V px/s on (you fly off instead)
 TIP_G = 260.0          # gravity TIP_MAX is set for (desert)
-KICK_DEG = 45.0        # leaving a 30 degree ramp at top speed pitches the
+KICK_DEG = 65.0        # leaving a 30 degree ramp at top speed pitches the
 KICK_MAX = 65.0        # nose up by this much in total (at most KICK_MAX):
 KICK_TAU = 0.35        # lean forward. The spin fades with this time (s).
-JUMP_POP = 25.0        # a click jump kicks like a ramp this much steeper
+JUMP_POP = 35.0        # a click jump kicks like a ramp this much steeper
 LEDGE_VT = 30.0        # px/s: at least this forward speed off a ledge, so
                        # the truck clears the drop instead of sliding down it
 
 # Difficulty: name, gyro (auto-levelling in the air, degrees/s toward the
 # landing slope; the player's lean adds on top), landing angle limits
-# (perfect / ok / rough, degrees; beyond rough = crash), landing indicator
+# (perfect / ok / rough, degrees; beyond rough = crash), landing indicator,
+# ramp / jump kick strength (x KICK_DEG)
 DIFFS = (
-    ("EASY", 60.0, 15, 35, 65, True),
-    ("NORMAL", 10.0, 10, 20, 35, True),
-    ("HARD", 0.0, 8, 20, 35, False),
+    ("EASY", 60.0, 15, 35, 65, True, 0.6),
+    ("NORMAL", 10.0, 10, 20, 35, True, 1.0),
+    ("HARD", 0.0, 8, 20, 35, False, 1.0),
 )
 NORMAL = 1
 
+V_CAP = 112.0          # px/s: never faster on the ground (except on a boost)
 PERFECT_BOOST = 1.12   # speed x on a perfect landing
 ROUGH_KEEP = 0.45      # speed x on a rough landing
 
 CRASH_MS = 1000        # tumbling before the respawn
 RESPAWN_BACK = 18      # degrees back from the crash point
+CREST_V = 40.0         # px/s: slower than this never leaves a crest
+CREST_K = 2.0          # takeoff when the ground bends this x faster than
+                       # gravity can bend the path
 FACE_PX = 2.0          # px: flying this far into the ground = hit a face
 LAVA_BACK = 30         # degrees back from a lava pit: room to speed up
 
@@ -78,7 +83,11 @@ class Truck:
     def __init__(self, track, angle, diff=NORMAL):
         self.track = track
         (self.diff_name, self.gyro, self.perfect, self.ok, self.rough,
-         self.indicator) = DIFFS[diff]
+         self.indicator, self.kick) = DIFFS[diff]
+        k = track.land_tol          # slippery planets: cleaner landings
+        self.perfect *= k
+        self.ok *= k
+        self.rough *= k
         self.level = 0          # cruise control level
         self.respawn(angle)
         self.progress = 0.0     # degrees driven, unwrapped (laps = /360)
@@ -147,7 +156,9 @@ class Truck:
             self.boost -= h
         if self.state == GROUND:
             kd = tr.kind_at(self.a)
-            if kd == LAVA:
+            # (a pit's first slice is still its near rim: on the ground
+            # there you have not touched the lava yet)
+            if kd == LAVA and tr.kind_at(self.a - 1) == LAVA:
                 self._crash()
                 return 0.0
             if kd == MUD:
@@ -177,6 +188,8 @@ class Truck:
             acc = clamp(chase + pull, -BRAKE * lim, engine * lim)
             acc -= pull
             self.v += acc * h
+            if self.boost <= 0 and abs(self.v) > V_CAP:
+                self.v = V_CAP if self.v > 0 else -V_CAP
             if self.mud > 0 and abs(self.v) > MUD_V:     # stuck in the mud
                 drop = MUD_DRAG * h
                 if self.v > 0:
@@ -216,7 +229,12 @@ class Truck:
                 return 0.0
             nr = self.r + (vr + (vt * vt / self.r - tr.g) * h) * h
             ground = tr.surface(na)
-            if nr > ground + TAKEOFF_GAP:
+            # a crest: the ground bends down faster than gravity can bend
+            # our path at this speed -> momentum carries us off it
+            bend = (s - tr.ground_slope(na)) * k / h            # deg/s
+            hold = tr.g / max(abs(self.v), 1.0) / D2R
+            if nr > ground + TAKEOFF_GAP or (nr > ground and abs(self.v) > CREST_V
+                                             and bend > hold * CREST_K):
                 # ...the ground falls away faster than we do: take off
                 self.a, self.r = na, nr
                 self.vt, self.vr = vt, vr + (vt * vt / self.r - tr.g) * h
@@ -266,6 +284,7 @@ class Truck:
         k = 1 if self.v >= 0 else -1
         up = max(0.0, self.tilt * k) + pop
         kick = min(KICK_MAX, KICK_DEG * up / 30 * abs(self.v) / (LEVEL_MAX * SPEED_STEP))
+        kick *= self.kick
         self.spin = kick / KICK_TAU * k
         tr = self.track
         a, r, vt, vr = self.a, self.r, self.vt, self.vr
@@ -349,7 +368,7 @@ class Truck:
         else:
             v *= ROUGH_KEEP
             self.last_land = LAND_ROUGH
-        self.v = v
+        self.v = clamp(v, -V_CAP, V_CAP)
         self.tilt = s
         self.state = GROUND
         self.slide = SLIDE_S * (1 - self.track.grip)
