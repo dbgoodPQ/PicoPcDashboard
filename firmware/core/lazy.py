@@ -35,9 +35,17 @@ class LazyApp:
             return
         unload_all(getattr(self.app, "items", ()))  # e.g. a lazy sub menu
         self.app = None
-        sys.modules.pop(self.module, None)
-        pkg, _, leaf = self.module.rpartition(".")
-        parent = sys.modules.get(pkg)
+        # an app in its own package (apps.offroad.game) drops the whole
+        # package (its physics, tracks...), a single module just itself
+        purge = self.module
+        pkg = self.module.rpartition(".")[0]
+        if pkg.count(".") >= 1:                  # apps.offroad
+            purge = pkg
+        for name in [n for n in sys.modules
+                     if n == purge or n.startswith(purge + ".")]:
+            del sys.modules[name]
+        parent_name, _, leaf = purge.rpartition(".")
+        parent = sys.modules.get(parent_name)
         if parent is not None and hasattr(parent, leaf):
             try:
                 delattr(parent, leaf)

@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "timer_s": 300,        # last countdown timer length, seconds
     "snake_best": 0,       # Snake high score
     "defender_best": 0,    # Core Defender high score
+    "offroad": {},         # Orbit OffRoad: best times (and later medals, coins)
 }
 
 # Length of one Pomodoro "minute" in ms. Set to e.g. 5000 to test quickly.

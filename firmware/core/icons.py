@@ -73,6 +73,18 @@ def snake(fb, x, y, c, bg=0):
     fb.fill_rect(x + 9, y - 7, 3, 3, c)     # head
 
 
+def truck(fb, x, y, c, bg=0):
+    # filled pickup truck; windows and wheel hubs cut out in bg
+    fb.fill_rect(x - 11, y - 2, 22, 7, c)        # body
+    fb.fill_rect(x - 2, y - 9, 10, 8, c)         # cabin
+    fb.fill_rect(x + 1, y - 7, 5, 4, bg)         # window
+    fb.ellipse(x - 6, y + 6, 4, 4, c, True)      # wheels
+    fb.ellipse(x + 6, y + 6, 4, 4, c, True)
+    fb.ellipse(x - 6, y + 6, 1, 1, bg, True)     # hubs
+    fb.ellipse(x + 6, y + 6, 1, 1, bg, True)
+    fb.hline(x - 11, y + 1, 9, bg)               # bed rail
+
+
 def defender(fb, x, y, c, bg=0):
     from core.ui import arc
     fb.ellipse(x, y + 3, 3, 3, c, True)                   # core

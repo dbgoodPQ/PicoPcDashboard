@@ -36,12 +36,14 @@ else {
     foreach ($pkg in $Packages) {
         $dir = Join-Path $build $pkg
         if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
-        New-Item -ItemType Directory -Force $dir | Out-Null
-        foreach ($src in Get-ChildItem (Join-Path $fw $pkg) -Filter *.py) {
-            $out = Join-Path $dir "$($src.BaseName).mpy"
+        # includes sub-packages such as apps/offroad/
+        foreach ($src in Get-ChildItem (Join-Path $fw $pkg) -Filter *.py -Recurse) {
+            $rel = $src.FullName.Substring($fw.Length + 1).Replace("\", "/")
+            $out = Join-Path $build ($rel -replace "\.py$", ".mpy")
+            New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
             # -s keeps the short path in tracebacks (e.g. "apps/stats.py")
-            python -m mpy_cross -s "$pkg/$($src.Name)" -o $out $src.FullName
-            if ($LASTEXITCODE -ne 0) { throw "mpy-cross failed on $pkg/$($src.Name)" }
+            python -m mpy_cross -s $rel -o $out $src.FullName
+            if ($LASTEXITCODE -ne 0) { throw "mpy-cross failed on $rel" }
         }
     }
     Write-Host "Compiled firmware to $((Resolve-Path $build).Path)"
@@ -90,7 +92,23 @@ try {
     # wipe the package folders: in development a leftover .py would be
     # imported instead of the new .mpy; with -Frozen any file would shadow
     # the frozen code. tests/ stays on the PC.
-    mpremote connect $Port exec "import os`nfor d in ('core','drivers','apps'):`n  try:`n    for f in os.listdir(d): os.remove(d+'/'+f)`n    os.rmdir(d)`n  except OSError: pass"
+    $wipe = Join-Path $build "_wipe.py"
+    Set-Content -Path $wipe -Encoding ascii -Value @"
+import os
+def rm(p):
+    try:
+        for f in os.listdir(p):
+            rm(p + '/' + f)
+        os.rmdir(p)
+    except OSError:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+for d in ('core', 'drivers', 'apps'):
+    rm(d)
+"@
+    mpremote connect $Port run $wipe
     if ($Frozen) {
         mpremote connect $Port cp main.py config.py : + reset
     }

@@ -21,7 +21,10 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 8 | Core Defender: Breakout-style game around the centre | ✅ tested on hardware |
 | 9 | Review: redraw only on change, bounded memory (no more MemoryError), crash log + restart, running timers in the menu, score reset, precompiled .mpy firmware | ✅ tested on hardware |
 | 9b | Review 2: games/tools load only when opened, frozen firmware build (91 KB free RAM, was ~30 KB), PC Stats partial redraw (2-5x faster), PC-side tests, agent fixes | ✅ tested on hardware |
-| later | more games / tools, ... | |
+| 10a | Orbit OffRoad: truck racing around a planet (cruise control, speed-scaled jumps with jump buffer, lean to land), rock spikes, Easy/Normal/Hard, Desert planet, 5 laps, record per difficulty | ✅ tested on hardware |
+| 10b | Orbit OffRoad: obstacles, coins, 5 planets, medals + unlocks, planet select | planned |
+| 10c | Orbit OffRoad: garage upgrades, results screen, effects | planned |
+| later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
 
@@ -30,7 +33,7 @@ Main menu (ring of icons, turn to pick, click to open):
 | Item | What it does |
 |---|---|
 | PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery (greyed out without the PC agent) |
-| Games | sub menu: Pong vs CPU, Ring Snake, Core Defender (best scores saved) |
+| Games | sub menu: Pong vs CPU, Ring Snake, Core Defender, Orbit OffRoad (best scores / times saved) |
 | Pomodoro | focus / break timer that runs in the background |
 | Stopwatch | start / pause / reset, keeps running in the background |
 | Timer | countdown (set minutes, then seconds), alert at zero from any screen |
@@ -45,6 +48,11 @@ Rotate = move / change · Click = select · Long press = back
 
 Long press goes back one level: game or tool -> its sub menu -> main menu.
 Games pause when you leave them.
+
+Orbit OffRoad: on the ground, rotate = cruise control (clockwise faster,
+anticlockwise slower / reverse) and click = jump; in the air, rotate = lean the
+truck (match the ground's slope to land: perfect landings give a speed boost,
+bad ones crash and cost time). During the 3-2-1 countdown you can dial in a speed.
 
 ## Hardware
 
@@ -149,6 +157,8 @@ firmware/
   core/              app framework, ui helpers, serial link, settings, icons
   apps/              menu, stats, settings, pomodoro, stopwatch, countdown,
                      games (pong, snake, defender), tools (dice, coin, pick)
+  apps/offroad/      Orbit OffRoad: game.py (screens, drawing), physics.py
+                     (truck + tuning values), tracks.py (planets)
   tests/             on-device tests (mpremote run, not deployed):
                      test_display, test_encoder, test_stats_redraw, stress
   tests/sim/         logic tests that run on the PC with plain Python

@@ -64,14 +64,16 @@ check(apps.top.name == "Games", "long press returns to the Games ring")
 open_item("Pong")
 check(apps.top is pong, "paused Pong resumes inside the Games ring")
 ev(LONG)
-for name in ("Snake", "Defender"):
+for name in ("Snake", "Defender", "Orbit OffRoad"):
     open_item(name)
     ev(CLICK)
     frames(60)
     ev(LONG)
+check("apps.offroad.physics" in sys.modules, "OffRoad package loaded while in Games")
 ev(LONG)                                      # back to the main menu
 check(apps.top is menu, "back at the main menu")
-for mod in ("apps.pong", "apps.snake", "apps.defender"):
+for mod in ("apps.pong", "apps.snake", "apps.defender", "apps.offroad",
+            "apps.offroad.game", "apps.offroad.physics", "apps.offroad.tracks"):
     check(mod not in sys.modules, mod + " unloaded at the main menu")
 
 print("tools")
