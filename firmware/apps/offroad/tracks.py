@@ -15,16 +15,25 @@ FLAT = 14              # degrees kept flat on each side of the start line
 WHEELBASE = 12         # px between the truck's wheels
 
 
-SOIL, ROCK = 0, 1      # surface kinds (per degree)
+SOIL, ROCK, MUD, BOOST, LAVA = range(5)   # surface kinds (per degree)
 SPIKE_W = 4            # degrees: up, flat top, flat top, down
 SPIKE_H = 8            # px; its faces are ~80 degrees: a wall you must jump
 STEEP = 55             # degrees: steeper than this is a wall / a drop, not
                        # ground you stand on
+BOOST_W = 3            # degrees per boost pad
+PIT_LIP = 6            # px: a lava pit's far rim stands this much higher...
+PIT_TAPER = 12         # ...sloping back down over this many degrees
+
+MUD_C = ui.rgb(85, 50, 25)
+BOOST_C = ui.rgb(0, 230, 255)
+LAVA_C = ui.rgb(255, 80, 0)
+LAVA_TOP_C = ui.rgb(255, 210, 0)
 
 
 class Track:
     def __init__(self, name, r0, gravity, laps, dunes, ramps, spikes,
-                 core_c, soil_c, top_c, rock_c, grip=1.0, medals=(0, 0, 0)):
+                 core_c, soil_c, top_c, rock_c, grip=1.0, medals=(0, 0, 0),
+                 mud=(), boosts=(), pits=()):
         self.name = name
         self.r0 = r0
         self.g = gravity
@@ -36,6 +45,9 @@ class Track:
         self.top_c = top_c        # thin surface line
         self.rock_c = rock_c      # spikes
         self.spikes = spikes      # start angles, for tests / hints
+        self.mud = mud            # (start, length): slows you down
+        self.boosts = boosts      # start angles of boost pads
+        self.pits = pits          # (start, length, depth): lava, jump it
         h = array("f", [0.0] * 360)
         for d in range(360):
             a = d * ui.D2R
@@ -52,6 +64,24 @@ class Track:
             for i in range(length + 1):
                 h[(at + i) % 360] += height * i / length
         kind = bytearray(360)
+        for at, length, depth in pits:
+            # a dip filled with lava `depth` px below the near rim, steep
+            # sides, touching the lava = crash. The far rim is a raised lip
+            # (PIT_LIP px, tapering away): rolling off the near rim without
+            # jumping hits the lip instead of gliding across.
+            level = h[at % 360] - depth
+            for i in range(1, length):
+                h[(at + i) % 360] = level
+            for i in range(PIT_TAPER):
+                h[(at + length + i) % 360] += PIT_LIP * (1 - i / PIT_TAPER)
+            for i in range(length):
+                kind[(at + i) % 360] = LAVA
+        for at, length in mud:
+            for i in range(length):
+                kind[(at + i) % 360] = MUD
+        for at in boosts:
+            for i in range(BOOST_W):
+                kind[(at + i) % 360] = BOOST
         for at in spikes:
             for i in range(1, SPIKE_W - 1):
                 h[(at + i) % 360] += SPIKE_H
@@ -67,6 +97,9 @@ class Track:
         f = deg - i
         h = self.h
         return h[i] + (h[(i + 1) % 360] - h[i]) * f
+
+    def kind_at(self, deg):
+        return self.kind[int(deg % 360)]
 
     def surface(self, deg):
         return self.r0 + self.height(deg)
@@ -157,16 +190,66 @@ def ice(spikes=True):
     )
 
 
-# spikes and medal times: autopilot time on Normal + 15 % / 35 % / 60 %
-# (rounded to 0.5 s; see test_offroad.py)
+def jungle(spikes=True):
+    # lots of small bumps and mud patches: hop the mud to keep your speed;
+    # a boost pad before the big ramp. (spikes=False: no spikes / pits)
+    return Track(
+        "JUNGLE", r0=60, gravity=260.0, laps=5,
+        dunes=JUNGLE_DUNES,
+        ramps=JUNGLE_RAMPS,
+        spikes=JUNGLE_SPIKES if spikes else (),
+        mud=JUNGLE_MUD,
+        boosts=JUNGLE_BOOSTS,
+        core_c=ui.rgb(45, 35, 20),
+        soil_c=ui.rgb(60, 140, 50),
+        top_c=ui.rgb(140, 220, 90),
+        rock_c=ui.rgb(110, 105, 95),
+        medals=MEDALS_JUNGLE,
+    )
+
+
+def volcano(spikes=True):
+    # heavy gravity: short, sharp jumps that come down fast; lava pits to
+    # jump across (boost pads before the long ones)
+    return Track(
+        "VOLCANO", r0=60, gravity=360.0, laps=5,
+        dunes=VOLCANO_DUNES,
+        ramps=VOLCANO_RAMPS,
+        spikes=VOLCANO_SPIKES if spikes else (),
+        pits=VOLCANO_PITS if spikes else (),
+        boosts=VOLCANO_BOOSTS,
+        core_c=ui.rgb(90, 20, 10),
+        soil_c=ui.rgb(70, 62, 60),
+        top_c=ui.rgb(150, 120, 105),
+        rock_c=ui.rgb(35, 30, 30),
+        medals=MEDALS_VOLCANO,
+    )
+
+
+# layouts, spikes and medal times: medals = autopilot time on Normal
+# + 15 % / 35 % / 60 % (rounded to 0.5 s; see test_offroad.py)
 MOON_SPIKES = (172, 325)
 ICE_SPIKES = (140, 320)
+JUNGLE_DUNES = ((5, 4, 0.7), (3, 9, 2.1), (2, 17, 1.3))
+JUNGLE_RAMPS = ((80, 13, 10), (176, 16, 8))
+JUNGLE_SPIKES = (325,)
+JUNGLE_MUD = ((140, 22), (240, 22), (352, 20), (30, 14))
+JUNGLE_BOOSTS = (68,)
+VOLCANO_DUNES = ((6, 3, 0.2), (3, 6, 1.1))
+VOLCANO_RAMPS = ((320, 12, 10), (60, 12, 10), (170, 12, 10))
+VOLCANO_SPIKES = ()
+VOLCANO_PITS = ((44, 8, 5), (150, 9, 5), (300, 8, 5))
+VOLCANO_BOOSTS = (136,)
 MEDALS_DESERT = (37.0, 43.0, 51.0)
 MEDALS_MOON = (39.0, 46.0, 54.5)
 MEDALS_ICE = (32.5, 38.5, 45.5)
+MEDALS_JUNGLE = (36.5, 43.0, 51.0)
+MEDALS_VOLCANO = (27.5, 32.0, 38.0)
 
 # the planets in unlock order: (name, builder)
-PLANETS = (("DESERT", desert), ("MOON", moon), ("ICE", ice))
+PLANETS = (("DESERT", desert), ("MOON", moon), ("ICE", ice),
+           ("JUNGLE", jungle), ("VOLCANO", volcano))
 
 # medal targets by planet name (without building the planet)
-MEDALS = {"DESERT": MEDALS_DESERT, "MOON": MEDALS_MOON, "ICE": MEDALS_ICE}
+MEDALS = {"DESERT": MEDALS_DESERT, "MOON": MEDALS_MOON, "ICE": MEDALS_ICE,
+          "JUNGLE": MEDALS_JUNGLE, "VOLCANO": MEDALS_VOLCANO}

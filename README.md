@@ -23,7 +23,8 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 9b | Review 2: games/tools load only when opened, frozen firmware build (91 KB free RAM, was ~30 KB), PC Stats partial redraw (2-5x faster), PC-side tests, agent fixes | ✅ tested on hardware |
 | 10a | Orbit OffRoad: truck racing around a planet (cruise control, speed-scaled jumps with jump buffer, lean to land), rock spikes, Easy/Normal/Hard, Desert planet, 5 laps, record per difficulty | ✅ tested on hardware |
 | 10b-1 | Orbit OffRoad: planet select, Moon (low gravity) + Ice (low grip), medals (difficulty bonus) + unlocks per difficulty, pause / quit race, nose-dive off ledges | ✅ tested on hardware |
-| 10b-2 | Orbit OffRoad: mud, boost pads, lava, Jungle + Volcano planets, coins | planned |
+| 10b-2 | Orbit OffRoad: ramp / jump nose-up kick (lean to land), mud (slows you), boost pads, lava pits, Jungle + Volcano (heavy gravity) planets | ✅ tested on hardware |
+| 10b-3 | Orbit OffRoad: coins (once per race, kept for the garage) | planned |
 | 10c | Orbit OffRoad: garage upgrades, results screen, effects | planned |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
@@ -53,9 +54,13 @@ Games pause when you leave them.
 Orbit OffRoad: on the ground, rotate = cruise control (clockwise faster,
 anticlockwise slower / reverse) and click = jump; in the air, rotate = lean the
 truck (match the ground's slope to land: perfect landings give a speed boost,
-bad ones crash and cost time). During the 3-2-1 countdown you can dial in a speed.
-Rock spikes must be jumped. Rolling slowly off a ramp edge tips the truck
-nose-down: lean back or crash. Pick a planet (rotate, click), then the difficulty
+bad ones crash and cost time). Ramps and jumps kick the nose up (more when
+faster or steeper): lean forward to land. During the 3-2-1 countdown you can dial in a speed.
+Rock spikes and lava pits must be jumped (touching lava is a crash); mud (dark
+brown) slows you down unless you hop over it; boost pads (cyan) give a burst
+of extra speed. Rolling slowly off a ramp edge tips the truck nose-down: lean
+back or crash. Planets: Desert, Moon (low gravity), Ice (low grip), Jungle
+(mud), Volcano (heavy gravity, lava). Pick a planet (rotate, click), then the difficulty
 (Easy / Normal / Hard; long press = back to the planets). Each planet has
 bronze / silver / gold times; Easy counts your time +10 %, Hard -10 %. A medal
 on a planet at a difficulty unlocks that difficulty on the next planet (the

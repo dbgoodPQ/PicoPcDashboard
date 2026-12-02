@@ -12,6 +12,7 @@
 
 import math
 from core.ui import D2R, clamp, ang_diff
+from apps.offroad.tracks import MUD, BOOST, LAVA
 
 SPEED_STEP = 16.0      # px/s per cruise level
 LEVEL_MIN = -2         # reverse levels
@@ -36,6 +37,10 @@ TIP_MAX = 350.0        # deg/s: rolling slowly off a ledge (ground dropping
 TIP_V = 100.0          # steeper than WALL) tips the nose down; no tipping
                        # from TIP_V px/s on (you fly off instead)
 TIP_G = 260.0          # gravity TIP_MAX is set for (desert)
+KICK_DEG = 45.0        # leaving a 30 degree ramp at top speed pitches the
+KICK_MAX = 65.0        # nose up by this much in total (at most KICK_MAX):
+KICK_TAU = 0.35        # lean forward. The spin fades with this time (s).
+JUMP_POP = 25.0        # a click jump kicks like a ramp this much steeper
 LEDGE_VT = 30.0        # px/s: at least this forward speed off a ledge, so
                        # the truck clears the drop instead of sliding down it
 
@@ -54,6 +59,15 @@ ROUGH_KEEP = 0.45      # speed x on a rough landing
 
 CRASH_MS = 1000        # tumbling before the respawn
 RESPAWN_BACK = 18      # degrees back from the crash point
+FACE_PX = 2.0          # px: flying this far into the ground = hit a face
+LAVA_BACK = 30         # degrees back from a lava pit: room to speed up
+
+MUD_V = 32.0           # px/s: mud pulls your speed down to this...
+MUD_DRAG = 400.0       # ...this hard (px/s^2)...
+MUD_AFTER = 0.6        # ...and for this long after leaving it (s)
+BOOST_X = 1.4          # boost pad: cruise speed x this...
+BOOST_S = 1.5          # ...for this long (s)
+BOOST_ENGINE = 2.0     # engine x this while boosting
 
 GROUND, AIR, CRASHED = range(3)
 
@@ -81,6 +95,9 @@ class Truck:
         self.jump_buf = 0.0
         self.slide = 0.0
         self.tip = 0.0
+        self.spin = 0.0         # deg/s nose-up from a ramp kick (fades)
+        self.mud = 0.0          # s of mud drag left
+        self.boost = 0.0        # s of boost left
         self.land_a = self.a
         self.land_slope = self.tilt
 
@@ -107,7 +124,7 @@ class Truck:
         self.vt = self.v * math.cos(s)
         self.vr = self.v * math.sin(s) + JUMP_BASE + JUMP_SPEED * abs(self.v)
         self.jump_buf = 0.0
-        self._take_off()
+        self._take_off(JUMP_POP)
         return True
 
     # ---------- simulation ----------
@@ -124,9 +141,25 @@ class Truck:
                 return ang_diff(self.a, a_crash)
             return 0.0
 
+        if self.mud > 0:
+            self.mud -= h
+        if self.boost > 0:
+            self.boost -= h
         if self.state == GROUND:
+            kd = tr.kind_at(self.a)
+            if kd == LAVA:
+                self._crash()
+                return 0.0
+            if kd == MUD:
+                self.mud = MUD_AFTER
+            elif kd == BOOST:
+                self.boost = BOOST_S
             s = tr.ground_slope(self.a)
             target = self.level * SPEED_STEP if engine_on else 0.0
+            engine = ENGINE
+            if self.boost > 0 and target > 0:
+                target *= BOOST_X
+                engine *= BOOST_ENGINE
             pull = tr.g * math.sin(s * D2R)        # gravity along the slope
             # cruise control: hold the speed, pushing harder uphill (up to
             # the engine's limit) and braking downhill. Low grip (ice):
@@ -139,9 +172,17 @@ class Truck:
             # weak engine / brakes on low grip: you speed up downhill and
             # slow down uphill whatever the cruise control wants
             lim = (1 + tr.grip) / 2
-            acc = clamp(chase + pull, -BRAKE * lim, ENGINE * lim)
+            if tr.g > TIP_G:            # heavy gravity: a stronger engine,
+                lim *= tr.g / TIP_G     # so every hill can still be climbed
+            acc = clamp(chase + pull, -BRAKE * lim, engine * lim)
             acc -= pull
             self.v += acc * h
+            if self.mud > 0 and abs(self.v) > MUD_V:     # stuck in the mud
+                drop = MUD_DRAG * h
+                if self.v > 0:
+                    self.v = max(MUD_V, self.v - drop)
+                else:
+                    self.v = min(-MUD_V, self.v + drop)
             # move as a free body from the ground along the slope...
             vt = self.v * math.cos(s * D2R)
             vr = self.v * math.sin(s * D2R)
@@ -170,7 +211,7 @@ class Truck:
                 self.tilt = s
                 self._take_off()
                 # gravity tips the truck: slower in low gravity
-                self.tip = TIP_MAX * tr.g / TIP_G * max(0.0, 1 - abs(self.v) / TIP_V) * (
+                self.tip += TIP_MAX * tr.g / TIP_G * max(0.0, 1 - abs(self.v) / TIP_V) * (
                     1 if self.v > 0 else -1)
                 return 0.0
             nr = self.r + (vr + (vt * vt / self.r - tr.g) * h) * h
@@ -191,7 +232,8 @@ class Truck:
             # gyro: turn slowly toward the slope we are going to land on
             d = ang_diff(self.land_slope, self.tilt)
             g = self.gyro * h
-            self.tilt += clamp(d, -g, g) - self.tip * h
+            self.tilt += clamp(d, -g, g) + (self.spin - self.tip) * h
+            self.spin -= self.spin * h / KICK_TAU
             self.vr += (self.vt * self.vt / r - tr.g) * h   # gravity + spin
             self.vt -= self.vr * self.vt / r * h            # angular momentum
             self.a += self.vt * h / r / D2R
@@ -202,16 +244,29 @@ class Truck:
                     self.vr = 0.0
             ground = tr.surface(self.a)
             if self.r <= ground:
+                # the ground rose past the truck faster than it fell: it
+                # flew into a face (a lava pit's far lip, a spike), not onto
+                # the top
+                face = ground - self.r > abs(self.vr) * h + FACE_PX
                 self.r = ground
-                self._land()
+                if face:
+                    self._crash()
+                else:
+                    self._land()
             self.a %= 360
         return ang_diff(self.a, a0)
 
-    def _take_off(self):
+    def _take_off(self, pop=0.0):
         """Now airborne: work out where we will come down. The flight path
         does not depend on the lean, so this is done once per jump."""
         self.state = AIR
         self.tip = 0.0
+        # kicker: the ramp throws the nose up, more for a steeper ramp and
+        # a faster truck (spin * KICK_TAU = total degrees)
+        k = 1 if self.v >= 0 else -1
+        up = max(0.0, self.tilt * k) + pop
+        kick = min(KICK_MAX, KICK_DEG * up / 30 * abs(self.v) / (LEVEL_MAX * SPEED_STEP))
+        self.spin = kick / KICK_TAU * k
         tr = self.track
         a, r, vt, vr = self.a, self.r, self.vt, self.vr
         h = PREDICT_STEP
@@ -245,13 +300,24 @@ class Truck:
 
     def _respawn_spot(self):
         """RESPAWN_BACK degrees back from the crash, but never behind a
-        ledge: restarting slowly in front of one would just crash again."""
+        ledge: restarting slowly in front of one would just crash again.
+        After lava: LAVA_BACK degrees before the pit, to speed up again."""
         k = self.crash_dir
         tr = self.track
-        back = self.a - RESPAWN_BACK * k
-        for i in range(RESPAWN_BACK):
+        a = self.a
+        dist = RESPAWN_BACK
+        for i in range(3):              # in the lava, or on the far lip
+            if tr.kind_at(a - i * k) == LAVA:
+                a -= i * k
+                while tr.kind_at(a) == LAVA:
+                    a -= k
+                dist = LAVA_BACK
+                break
+        back = a - dist * k
+        for i in range(dist):
             x = back + i * k
-            if tr.slope(x) * k < -WALL:
+            # (a pit's edge is a drop too, but past it is lava)
+            if tr.slope(x) * k < -WALL and tr.kind_at(x + 3 * k) != LAVA:
                 return x + 3 * k          # just past the drop
         return back
 
@@ -264,6 +330,9 @@ class Truck:
         self.last_land = LAND_CRASH
 
     def _land(self):
+        if self.track.kind_at(self.a) == LAVA:
+            self._crash()
+            return
         s = self.track.wide_slope(self.a)      # under both wheels
         grade = self._grade(abs(ang_diff(self.tilt, s)))
         # speed along the ground after landing

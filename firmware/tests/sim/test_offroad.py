@@ -19,9 +19,22 @@ H = 1 / 120
 EASY, NORMAL, HARD = 0, 1, 2
 
 
+def obstacles(tr):
+    """What must be jumped: (start, length in degrees, name)."""
+    return ([(sp, tracks.SPIKE_W, "spike") for sp in tr.spikes] +
+            [(at, n, "lava") for at, n, _ in tr.pits])
+
+
+def must_jump(tr):
+    """Start angles of what must be jumped: rock spikes and lava pits."""
+    return [o[0] for o in obstacles(tr)]
+
+
 def spike_ahead(t, near=3, far=9):
-    """A rock spike starts between `near` and `far` degrees ahead."""
-    for s in t.track.spikes:
+    """Something to jump (spike, lava pit, mud patch to hop) starts between
+    `near` and `far` degrees ahead."""
+    tr = t.track
+    for s in must_jump(tr) + [m[0] for m in tr.mud]:
         d = (s - t.a) % 360
         if near <= d <= far:
             return True
@@ -82,7 +95,8 @@ for pname, make in tracks.PLANETS:
     # slow cruise climbs every hill (ice needs some momentum: level 3).
     # Leaning toward the landing so the ramp edges' nose-dive is caught.
     lv = 1 if make().grip == 1 else 3
-    t, secs, lands, _, _ = drive(lv, secs=60, make=lambda: make(spikes=False))
+    t, secs, lands, _, _ = drive(lv, secs=60, jump_spikes=False,
+                                 make=lambda: make(spikes=False))
     check(t.progress >= 360 and crashes(lands) == 0,
           "%s: cruise level %d climbs every hill (%.1f laps in 60 s)"
           % (pname, lv, t.progress / 360))
@@ -173,7 +187,8 @@ for diff in (NORMAL, HARD):
 out, _ = ledge_run(1, EASY, False)
 check(out.count("C") <= 1, "EASY: the gyro mostly saves a slow roll-off (%s)" % out)
 for diff in (NORMAL, HARD):
-    out, _ = ledge_run(5, diff, False)
+    # (the ramp kicks the nose up: lean forward, as a person would)
+    out, _ = ledge_run(5, diff, True)
     check("C" not in out, "%s: at speed you fly off the edge, no nose-dive (%s)"
           % (P.DIFFS[diff][0], out))
 t, secs, lands, _, _ = drive(P.LEVEL_MAX, EASY, lean=False)
@@ -234,31 +249,34 @@ def landing_spots(make):
 
 for _, make in tracks.PLANETS:
     tr_ = make()
-    if not tr_.spikes:
+    obs = obstacles(tr_)
+    if not obs:
         continue
     spots = landing_spots(make)
     top_v = P.LEVEL_MAX * P.SPEED_STEP
     worst = 999
-    for sp in tr_.spikes:
+    for sp, n, _ in obs:
         clear_deg = top_v * tracks.SPIKE_CLEAR_S / (tr_.surface(sp) * 0.0174533)
         for land in spots:
-            gap = (sp - land) % 360          # degrees from landing to spike
-            if gap > 360 - tracks.SPIKE_W:   # landed on the spike itself
+            gap = (sp - land) % 360          # degrees from landing to it
+            if gap > 360 - n:                # landed on / in it
                 gap = 0
             worst = min(worst, gap - clear_deg)
-    check(worst >= 0, "%s: every spike has >= %.1f s after the furthest landing "
-          "(spare %.0f deg, %d landings)" % (tr_.name, tracks.SPIKE_CLEAR_S, worst, len(spots)))
+    check(worst >= 0, "%s: every spike / lava pit has >= %.1f s after the furthest "
+          "landing (spare %.0f deg, %d landings)" % (tr_.name, tracks.SPIKE_CLEAR_S,
+                                                      worst, len(spots)))
     tr0 = make(spikes=False)
-    # the ground right in front of a spike must not climb: a jump there
-    # would land on the rising ground and slide into the spike
-    steepest = max(tr0.slope(sp - i) for sp in tr_.spikes for i in (0.5, 1.5, 2.5))
-    check(steepest <= 10, "%s: no spike on an upslope (steepest just before: %.0f deg)"
-          % (tr_.name, steepest))
+    # the ground right in front of it must not climb: a jump there would
+    # land on the rising ground and slide into it
+    steepest = max(tr0.slope(sp - i) for sp, _, _ in obs for i in (0.5, 1.5, 2.5))
+    check(steepest <= 10, "%s: nothing to jump on an upslope (steepest just before: "
+          "%.0f deg)" % (tr_.name, steepest))
 
 
 
-def hits_spike(track, sp):
-    """Top speed, never jumping, from 60 degrees before the spike: crash?"""
+def hits_spike(track, sp, n=tracks.SPIKE_W):
+    """Top speed, never jumping, from 60 degrees before the spike (or pit
+    of n degrees): crash in it?"""
     t = P.Truck(track, (sp - 60) % 360, NORMAL)
     t.level = P.LEVEL_MAX
     t.v = P.LEVEL_MAX * P.SPEED_STEP
@@ -270,8 +288,8 @@ def hits_spike(track, sp):
         t.last_land = P.LAND_NONE
         t.step(H)
         if t.last_land == P.LAND_CRASH:
-            return abs(ui_ang(t.a, sp)) < 6
-        if 0 < (t.a - sp) % 360 < 90 and (t.a - sp) % 360 > tracks.SPIKE_W:
+            return -6 < ui_ang(t.a, sp) < n + 2
+        if 0 < (t.a - sp) % 360 < 90 and (t.a - sp) % 360 > n:
             return False
     return False
 
@@ -282,14 +300,14 @@ def ui_ang(a, b):
 
 for pname, make in tracks.PLANETS:
     tr_ = make()
-    for sp in tr_.spikes:
-        check(hits_spike(tr_, sp), "%s spike %d must be jumped (not cleared by a ramp)"
-              % (pname, sp))
+    for sp, n, what in obstacles(tr_):
+        check(hits_spike(tr_, sp, n), "%s %s %d must be jumped (not cleared by a ramp)"
+              % (pname, what, sp))
 
 print("jumping spikes")
 
 
-def spike_trial(track, spike, level, before, rescue=False):
+def spike_trial(track, spike, level, before, rescue=False, n=4):
     """Drive at `level` toward `spike`, jump `before` degrees ahead of it.
     rescue: click again just before touching down (jump buffer).
     Returns True if the truck gets past the spike without crashing."""
@@ -307,7 +325,8 @@ def spike_trial(track, spike, level, before, rescue=False):
             if abs(d) >= P.LEAN_STEP / 2:
                 t.knob(-1 if d > 0 else 1)
             # buffered click ~0.1 s before landing
-            if rescue and not rescued and t.vr < 0 and t.r - t.track.surface(t.a) < 6:
+            if (rescue and jumped and not rescued and t.vr < 0
+                    and t.r - t.track.surface(t.a) < 6):
                 t.jump()
                 rescued = True
         t.last_land = P.LAND_NONE
@@ -315,29 +334,165 @@ def spike_trial(track, spike, level, before, rescue=False):
         s += H
         if t.last_land == P.LAND_CRASH:
             return False
-        if jumped and t.state == P.GROUND and 4 < (t.a - spike) % 360 < 90:
+        if jumped and t.state == P.GROUND and n < (t.a - spike) % 360 < 90:
             return True
     return False
 
 
-def window(track, spike, level, rescue=False):
-    ok = [b for b in range(1, 81) if spike_trial(track, spike, level, b, rescue)]
+def window(track, spike, level, rescue=False, n=4):
+    ok = [b for b in range(1, 81) if spike_trial(track, spike, level, b, rescue, n)]
     return (min(ok), max(ok), len(ok)) if ok else (0, 0, 0)
 
 
 for pname, make in tracks.PLANETS:
     tr_ = make()
-    for sp in tr_.spikes:
+    for sp, w, what in obstacles(tr_):
         for level, need in ((4, 12), (5, 18), (6, 25)):
-            lo, hi, n = window(tr_, sp, level)
-            check(n >= need, "%s spike %d, level %d: one jump clears it from %d..%d deg "
-                  "before (%d good spots, need %d)" % (pname, sp, level, lo, hi, n, need))
-        lo, hi, n = window(tr_, sp, 5, rescue=True)
-        lo1, hi1, n1 = window(tr_, sp, 5)
+            lo, hi, n = window(tr_, sp, level, n=w)
+            check(n >= need, "%s %s %d, level %d: one jump clears it from %d..%d deg "
+                  "before (%d good spots, need %d)" % (pname, what, sp, level, lo, hi,
+                                                      n, need))
+        lo, hi, n = window(tr_, sp, 5, rescue=True, n=w)
+        lo1, hi1, n1 = window(tr_, sp, 5, n=w)
         # (80 = already the furthest tried: low gravity jumps go far enough)
-        check(hi > hi1 or hi1 == 80, "%s spike %d: jumped too early -> a buffered "
+        check(hi > hi1 or hi1 == 80, "%s %s %d: jumped too early -> a buffered "
               "click on landing still clears it (up to %d deg before, was %d)"
-              % (pname, sp, hi, hi1))
+              % (pname, what, sp, hi, hi1))
+
+print("every flight needs a lean")
+
+
+def flights(make, diff, lean):
+    """Landing grades of lap 2 at top speed, jumping what must be jumped."""
+    tr_ = make()
+    t = P.Truck(tr_, tracks.START, diff)
+    t.level = P.LEVEL_MAX
+    grades = []
+    s = 0.0
+    while t.progress < 720 and s < 40:
+        if lean and t.state == P.AIR:
+            d = t.land_slope - t.tilt
+            if abs(d) >= P.LEAN_STEP / 2:
+                t.knob(-1 if d > 0 else 1)
+        if t.state == P.GROUND and spike_ahead(t):
+            t.jump()
+        t.last_land = P.LAND_NONE
+        t.progress += t.step(H)
+        s += H
+        if t.last_land and t.progress > 360:
+            grades.append(t.last_land)
+    return grades
+
+
+for pname, make in tracks.PLANETS:
+    g0 = flights(make, NORMAL, False)
+    bad = sum(1 for x in g0 if x >= P.LAND_ROUGH)
+    check(bad * 2 >= len(g0), "%s NORMAL: not leaning lands rough / crashes on most "
+          "flights (%d of %d)" % (pname, bad, len(g0)))
+    g1 = flights(make, NORMAL, True)
+    good = sum(1 for x in g1 if x <= P.LAND_OK)
+    check(good * 4 >= len(g1) * 3, "%s NORMAL: leaning right lands them (%d of %d "
+          "perfect / ok)" % (pname, good, len(g1)))
+
+print("mud, boost pads, lava")
+
+
+def run(track, a, level, secs, jump_at=None, jump_ahead=6):
+    """Drive from angle a at `level` (already at speed), optionally jumping
+    `jump_ahead` degrees before `jump_at`; stops at a crash. Returns the
+    truck, the speeds on the ground and whether it crashed."""
+    t = P.Truck(track, a, NORMAL)
+    t.level = level
+    t.v = level * P.SPEED_STEP
+    speeds = []
+    crashed = False
+    for _ in range(int(secs / H)):
+        if t.state == P.AIR:
+            d = t.land_slope - t.tilt
+            if abs(d) >= P.LEAN_STEP / 2:
+                t.knob(-1 if d > 0 else 1)
+        elif jump_at is not None and 0 < (jump_at - t.a) % 360 <= jump_ahead:
+            t.jump()
+        t.last_land = P.LAND_NONE
+        t.step(H)
+        if t.last_land == P.LAND_CRASH or t.state == P.CRASHED:
+            crashed = True
+            break
+        if t.state == P.GROUND:
+            speeds.append((t.a, t.v))
+    return t, speeds, crashed
+
+
+jg = tracks.jungle()
+m0, mn = jg.mud[0]
+t, sp, _ = run(jg, m0 - 30, P.LEVEL_MAX, 1.5)
+in_mud = [v for a, v in sp if 0 <= (a - m0) % 360 < mn]
+check(in_mud and min(in_mud) <= P.MUD_V + 2,
+      "mud pulls the speed down (%.0f -> %.0f px/s)" % (P.LEVEL_MAX * P.SPEED_STEP,
+                                                        min(in_mud) if in_mud else 0))
+t, sp, _ = run(jg, m0 - 30, P.LEVEL_MAX, 1.5, jump_at=m0)
+in_mud = [v for a, v in sp if 0 <= (a - m0) % 360 < mn]
+check(not in_mud, "hopping over the mud keeps the speed")
+b0 = jg.boosts[0]
+t, sp, _ = run(jg, b0 - 20, P.LEVEL_MAX, 0.6)
+check(max(v for a, v in sp) > P.LEVEL_MAX * P.SPEED_STEP * 1.25,
+      "a boost pad pushes past the cruise speed (%.0f px/s)" % max(v for a, v in sp))
+vo = tracks.volcano()
+for at, n, _ in vo.pits:
+    t, sp, crashed = run(vo, at - 40, P.LEVEL_MAX, 2.0)
+    check(crashed, "VOLCANO: driving into lava pit %d is a crash" % at)
+    for _ in range(int(1.2 / H)):           # tumble, then respawn
+        t.step(H)
+    gap = (at - t.a) % 360
+    check(t.state == P.GROUND and t.track.kind_at(t.a) != tracks.LAVA and gap >= 20,
+          "...the respawn is %.0f deg before the pit, not in the lava" % gap)
+    a_r = t.a
+    # from a standstill: speed up (cruise to max) and jump
+    t2 = P.Truck(vo, a_r, NORMAL)
+    t2.level = P.LEVEL_MAX
+    ok = True
+    for _ in range(int(4 / H)):
+        if t2.state == P.AIR:
+            d = t2.land_slope - t2.tilt
+            if abs(d) >= P.LEAN_STEP / 2:
+                t2.knob(-1 if d > 0 else 1)
+        elif 0 < (at - t2.a) % 360 <= 6:
+            t2.jump()
+        t2.last_land = P.LAND_NONE
+        t2.step(H)
+        if t2.last_land == P.LAND_CRASH or t2.state == P.CRASHED:
+            ok = False
+            break
+        if t2.state == P.GROUND and n < (t2.a - at) % 360 < 90:
+            break                           # past the pit
+    check(ok and n < (t2.a - at) % 360 < 90,
+          "...and from there you can speed up and clear it (now at %.0f)" % t2.a)
+# landing in the lava is a crash too
+t = P.Truck(vo, 0, NORMAL)
+at, n, _ = vo.pits[1]
+t.state, t.a, t.r, t.vt, t.vr = P.AIR, at + n / 2, vo.surface(at + n / 2) + 2, 10.0, -20.0
+t.tilt = vo.wide_slope(t.a)
+for _ in range(60):
+    t.last_land = P.LAND_NONE
+    t.step(H)
+    if t.state != P.AIR:
+        break
+check(t.state == P.CRASHED, "landing in the lava is a crash, even a level one")
+
+
+def flight_deg(make):
+    t = P.Truck(make(spikes=False), tracks.START)
+    t.v = P.LEVEL_MAX * P.SPEED_STEP
+    t.jump()
+    a0 = t.a
+    while t.state == P.AIR:
+        t.step(H)
+    return (t.a - a0) % 360
+
+
+check(flight_deg(tracks.volcano) < 0.9 * flight_deg(tracks.desert),
+      "VOLCANO: heavy gravity, short jumps (%.0f deg, desert %.0f deg)"
+      % (flight_deg(tracks.volcano), flight_deg(tracks.desert)))
 
 t = P.Truck(tr, tracks.START)
 t.level = P.LEVEL_MIN
@@ -460,4 +615,33 @@ g.on_event(LONG, 0)
 check(popped, "long press on the planets leaves the game")
 g2 = OffRoadApp(ctx)
 check(g2.planet == 1 and g2.diff == HARD, "last planet (MOON) and difficulty remembered on reopen")
+names = [n for n, _ in tracks.PLANETS]
+check(names == ["DESERT", "MOON", "ICE", "JUNGLE", "VOLCANO"], "5 planets: " + " ".join(names))
+check(not g2.unlocked(3) and not g2.unlocked(4), "JUNGLE and VOLCANO start locked")
+best = g2._data().setdefault("best", {})
+best["MOON/NORMAL"] = int(tracks.MEDALS["MOON"][2] * 1000)
+best["ICE/NORMAL"] = int(tracks.MEDALS["ICE"][2] * 1000)
+check(g2.unlocked(3, NORMAL) and not g2.unlocked(3, HARD) and not g2.unlocked(4),
+      "an ICE Normal medal opens JUNGLE on Normal only")
+best["JUNGLE/NORMAL"] = int(tracks.MEDALS["JUNGLE"][2] * 1000)
+check(g2.unlocked(4, NORMAL), "a JUNGLE Normal medal opens VOLCANO on Normal")
+
+# every planet draws and races (mud, boost pads, lava, crashes, respawns)
+g3 = OffRoadApp(ctx)
+g3.unlocked = lambda i, d=None: True
+for i, (name, _) in enumerate(tracks.PLANETS):
+    while g3.planet != i:
+        g3.on_event(ROTATE, 1)
+    g3.render(disp)
+    g3.on_event(CLICK, 0)
+    g3.on_event(CLICK, 0)
+    for _ in range(P.LEVEL_MAX):
+        g3.on_event(ROTATE, 1)
+    for f in range(30 * 12):                 # no jumping: hit everything
+        g3.update(33)
+        g3.render(disp)
+    check(g3.state == RACE and g3.track.name == name,
+          "%s: 12 s of racing (into everything) draws fine" % name)
+    g3.on_event(LONG, 0)
+    g3.on_event(LONG, 0)
 print("OFFROAD OK")

@@ -400,10 +400,21 @@ class OffRoadApp(App):
             q[2] = sx[a]; q[3] = sy[a]
             q[4] = sx[b]; q[5] = sy[b]
             q[6] = ix[b]; q[7] = iy[b]
-            fb.poly(0, 0, q, tr.soil_c, True)
-            if kind[a] == tracks.ROCK:
+            k = kind[a]
+            if k == tracks.LAVA:
+                fb.poly(0, 0, q, tracks.LAVA_C, True)
+                fb.line(sx[a], sy[a], sx[b], sy[b], tracks.LAVA_TOP_C)
+                continue
+            fb.poly(0, 0, q, tracks.MUD_C if k == tracks.MUD else tr.soil_c, True)
+            if k == tracks.ROCK:
                 self._draw_rock(fb, a)
-            else:
+            elif k == tracks.BOOST:
+                # a bright double line: the pad
+                fb.line(sx[a], sy[a], sx[b], sy[b], tracks.BOOST_C)
+                fb.line((sx[a] * 3 + ix[a]) // 4, (sy[a] * 3 + iy[a]) // 4,
+                        (sx[b] * 3 + ix[b]) // 4, (sy[b] * 3 + iy[b]) // 4,
+                        tracks.BOOST_C)
+            elif k != tracks.MUD:
                 fb.line(sx[a], sy[a], sx[b], sy[b], tr.top_c)
 
     def _draw_rock(self, fb, a):
