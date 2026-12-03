@@ -1,5 +1,6 @@
 """Core Defender logic: a good player clears levels, an idle player loses,
-and a paddle swung onto the ball at the last moment still bounces it
+clearing a level wins back a life (up to 3), and a paddle swung onto
+the ball at the last moment still bounces it
 (the "ball passes through the paddle" bug from phase 8).
 Run: python firmware/tests/sim/test_defender.py
 """
@@ -78,7 +79,7 @@ g.bx, g.by, g.vx, g.vy = 0.0, 45.0, 0.0, -120.0
 bounced = False
 for f in range(30):
     if f == 3:
-        g.on_event(ROTATE, -3)      # swing onto the ball (130 -> 94)
+        g.on_event(ROTATE, -3)      # swing onto the ball (130 -> 82)
     g.update(33)
     if g.state != defender.PLAY:
         break
@@ -86,4 +87,13 @@ for f in range(30):
         bounced = True
         break
 check(bounced, "paddle swung in late still bounces the ball")
+print("lives")
+g = defender.DefenderApp(Ctx())
+g.on_event(CLICK, 0)
+for lives, want in ((1, 2), (3, 3)):
+    g.lives = lives
+    g.state, g._timer = defender.CLEAR, 1
+    g.update(33)
+    check(g.lives == want and g.state == defender.SERVE,
+          "level cleared with %d lives: %d lives next level" % (lives, want))
 print("DEFENDER OK")

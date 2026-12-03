@@ -3,7 +3,8 @@
 A glowing core sits in the centre. Your paddle orbits close around it and
 rings of blocks surround it. Knock the ball outward to break the blocks;
 the screen edge bounces it back. If the ball gets past the paddle and hits
-the core you lose a life. Clear every block to reach the next level.
+the core you lose a life. Clear every block to reach the next level and
+win back a life (up to 3).
 
 Rotate = move paddle (also aims before launch)
 Click = start / launch / pause / resume / play again
@@ -29,7 +30,7 @@ CORE_R = 14
 PAD_R_OUT = 34
 PAD_THICK = 6
 PAD_HW = 25                   # paddle half width, degrees
-PAD_STEP = 12                 # degrees per knob click
+PAD_STEP = 16                 # degrees per knob click
 BALL_R = 3
 R_PAD_HIT = PAD_R_OUT + BALL_R
 R_PAD_IN_HIT = PAD_R_OUT - PAD_THICK - BALL_R
@@ -46,7 +47,7 @@ SPEED_BASE = 115.0            # px/s on level 1
 SPEED_PER_LEVEL = 10.0
 SPEED_LOOP = 1.1              # x per pass through all patterns
 SPEED_MAX = 260.0
-LIVES = 3
+LIVES = 3                     # also the most you can have
 POINTS_PER_HIT = 10
 LAUNCH_SPREAD = 6             # random launch deviation, degrees
 
@@ -201,6 +202,7 @@ class DefenderApp(App):
             if self._timer <= 0:
                 if st == CLEAR:
                     self.level += 1
+                    self.lives = min(LIVES, self.lives + 1)
                     self._start_level()
                 elif self.lives <= 0:
                     self._game_over()
