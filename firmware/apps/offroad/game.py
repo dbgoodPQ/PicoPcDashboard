@@ -1,31 +1,37 @@
-# Orbit OffRoad (phase 10): an off-road truck races around small planets.
+# Orbit OffRoad (phase 10-11): an off-road truck races 3 ghost trucks
+# (same physics, no collisions) around small planets, 3 laps.
 #
-# Planets:       rotate = browse the planets, click = choose (bronze on a
-#                planet unlocks the next one)
+# Planets:       rotate = browse the planets, click = choose
 # Difficulty:    rotate = Easy / Normal / Hard, click = start,
 #                long press = back to the planets
+# Unlocks:       Desert Easy is open at first. A 1st place opens the next
+#                planet at that difficulty and the next difficulty on that
+#                planet.
+# Race:          3-2-1 countdown (set the gas), you start at the back.
+#                Every race has its own layout: 1-3 jump hills and 1-3
+#                patches of cracked ground.
 # On the ground: rotate = gas pedal, it stays where you leave it
 #                (clockwise more gas, anticlockwise less, below 0 = brake).
 #                Hills slow you down, downhills speed you up, mud and sand
 #                drag, on ice the engine answers late. Click = jump.
 #                High gas heats the engine (gas 5-6), low gas cools it;
-#                overheated it stalls for 2 s. HUD: green bar = speed,
-#                white tick = gas, thin bar = engine heat.
+#                overheated it stalls for 2 s. HUD: lap and time, your
+#                place, green bar = speed, white tick = gas, thin bar =
+#                engine heat.
 # In the air:    rotate = lean the truck (match the slope to land well)
 # Long press in a race = pause (click = resume, long press again = quit the
 # race, back to the planets). Long press on the planets = leave the game.
 #
 # Landing angle: perfect = keep your speed, ok = lose some, rough = lose
-# half, crash = tumble and restart a little way back (costs time). Rock
-# spikes are walls: jump them or crash. Easy auto-levels the truck a little
-# in the air and colours the wheels with how the landing would go; Normal
-# and Hard do not (Hard is the strictest).
+# half, crash = tumble and restart a little way back (costs time). Lava
+# pits (Volcano): jump them. Cracked ground breaks under a fast truck
+# (wheels or a landing): slow down or jump it. Easy auto-levels the truck
+# a little in the air and colours the wheels with how the landing would
+# go; Normal and Hard do not (Hard is the strictest), and their ghosts are
+# faster.
 #
-# Medals: bronze / silver / gold target times per planet. The difficulty
-# adjusts the time they are judged on: Easy +10 %, Hard -10 %.
-#
-# Rendering: the planet is drawn once. Each frame only the truck is
-# erased (its rectangle is repaired from the planet data), redrawn and
+# Rendering: the planet is drawn once. Each frame only the trucks are
+# erased (their rectangles are repaired from the planet data), redrawn and
 # pushed, plus the HUD in the middle of the planet when its text changes.
 
 import gc
@@ -37,6 +43,7 @@ from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
 from apps.offroad import tracks
 from apps.offroad import physics as P
+from apps.offroad import ai
 
 CX = ui.CX
 CY = ui.CY
@@ -48,12 +55,15 @@ NAME = "Orbit OffRoad"
 TITLE, DIFF, COUNT, RACE, PAUSED, FINISH = range(6)   # TITLE = planets
 COUNT_MS = 3000
 SUBSTEPS = 4
+GHOST_SUBSTEPS = 2          # (the ghosts' physics: half the work, same driving)
+RUN = 45                    # degrees of ground drawn as one polygon, at most
 FEEDBACK_MS = 900
 
 # HUD in the middle of the planet (must stay inside its core)
 HUD_W, HUD_H = 96, 48
 HUD_RECT = (CX - HUD_W // 2, CY - HUD_H // 2, HUD_W, HUD_H)
 HUD_R = 54                  # radius the HUD rectangle reaches
+CORE_R = 28                 # deepest core a truck repair redraws
 SPEED_SEGS = 9              # speed bar segments (x SPEED_STEP px/s)
 HEAT_W = SPEED_SEGS * 8 - 2   # heat bar width, px
 HEAT_BLINK = 0.85           # the heat bar blinks from here on
@@ -67,22 +77,23 @@ HUB_C = ui.rgb(170, 170, 170)
 STAR_C = ui.rgb(90, 90, 110)
 
 DIFF_C = (ui.GREEN, ui.YELLOW, ui.RED)     # Easy / Normal / Hard
-DIFF_BONUS = (1.10, 1.0, 0.90)              # time x for medals
+EASY = 0
 
-# medals: 0 = none, 1 = bronze, 2 = silver, 3 = gold
-MEDAL_C = (ui.GREY, ui.rgb(205, 127, 50), ui.rgb(200, 200, 210),
-           ui.rgb(255, 205, 0))
-MEDAL_N = ("NO MEDAL", "BRONZE", "SILVER", "GOLD")
+# the race: 3 ghosts on a staggered grid, you at the back
+GRID = 10                   # degrees between trucks on the grid
+GHOSTS = (                  # name, body, cabin (fastest first)
+    ("BLUE", ui.rgb(50, 110, 255), ui.rgb(130, 170, 255)),
+    ("LIME", ui.rgb(80, 200, 40), ui.rgb(160, 240, 120)),
+    ("PINK", ui.rgb(230, 70, 200), ui.rgb(255, 150, 230)),
+)
+PLACE_C = (ui.rgb(255, 205, 0), ui.rgb(200, 200, 210), ui.rgb(205, 127, 50),
+           ui.GREY)        # 1st gold, 2nd silver, 3rd bronze
+PLACE_N = ("1ST", "2ND", "3RD", "4TH")
 
-
-def medal_for(medals, ms, diff):
-    """Medal for a race time: the difficulty bonus applied, then compared
-    with the planet's gold / silver / bronze targets."""
-    if not ms:
-        return 0
-    t = ms / 1000 * DIFF_BONUS[diff]
-    g, s, b = medals
-    return 3 if t <= g else 2 if t <= s else 1 if t <= b else 0
+# old saves (medals, phase 10): bronze times that opened the next planet
+OLD_BRONZE = {"DESERT": 62.0, "MOON": 60.5, "ICE": 80.0, "JUNGLE": 57.0,
+              "VOLCANO": 49.5}
+OLD_BONUS = (1.10, 1.0, 0.90)
 
 # wheel colour in the air = landing indicator
 GRADE_C = {
@@ -106,6 +117,30 @@ _WHEELS = ((-6, 3), (6, 3))
 WHEEL_R = 3
 
 
+MERGE_MAX = 44              # px: merged rectangles stay this small
+
+
+def merge_rects(rects):
+    """Rectangles that mostly overlap merged into their union (trucks side
+    by side are erased and pushed once). Never into a big one: a repair
+    only redraws the ground and the core just under it."""
+    out = []
+    for r in rects:
+        i = 0
+        while i < len(out):
+            o = out[i]
+            u = ui.union(o, r)
+            if (u[2] <= MERGE_MAX and u[3] <= MERGE_MAX and
+                    u[2] * u[3] <= (o[2] * o[3] + r[2] * r[3]) * 7 // 10):
+                r = u
+                out.pop(i)
+                i = 0
+            else:
+                i += 1
+        out.append(r)
+    return out
+
+
 def fmt_time(ms):
     s = ms / 1000
     if s < 60:
@@ -121,27 +156,37 @@ class OffRoadApp(App):
     def __init__(self, ctx):
         super().__init__(ctx)
         data = self._data()
-        self.diff = data.get("diff", P.NORMAL)
+        if "open" not in data:
+            self._migrate(data)
+        self.diff = data.get("diff", EASY)
         self.planet = data.get("planet", 0)
         if not (0 <= self.planet < len(tracks.PLANETS)) or not self.unlocked(self.planet):
             self.planet = 0
         self.track = self.truck = None
+        self.ghosts = []
         self._poly = array("h", [0] * 8)
-        self._prev_rect = None
+        # one polygon for a run of ground (RUN degrees at most) or a band
+        self._run = array("h", [0] * (4 * (RUN + 1)))
+        self._run_mv = memoryview(self._run)
+        self._prev_rects = []
         self._hud_key = None
         self._feedback = None      # (text, colour, ms left)
-        self.medal_won = 0         # medal won by the last race
-        self.unlocked_now = None   # planet unlocked by the last race
+        self.place = 0             # your place at the finish (1 = won)
+        self.results = []          # [(ms, name, body colour, you)], in order
+        self.unlocked_now = []     # "PLANET DIFF" opened by the last race
         self._load_planet()
         self._new_race()
         self.state = TITLE
 
-    def _load_planet(self):
-        """Build the chosen planet (only one is kept in memory)."""
+    def _load_planet(self, seed=None):
+        """Build the chosen planet (only one is kept in memory). seed: a
+        random layout for a race; None: the planet's default (to browse)."""
         self.track = self.truck = None
+        self.ghosts = []
         self._sx = self._sy = self._ix = self._iy = None
+        self._hx = self._hy = self._dx = self._dy = None
         gc.collect()
-        self.track = tracks.PLANETS[self.planet][1]()
+        self.track = tracks.PLANETS[self.planet][1](seed=seed)
         self._precompute()
         self.truck = P.Truck(self.track, tracks.START, self.diff)
         self._full = True
@@ -153,6 +198,10 @@ class OffRoadApp(App):
         sy = array("h", [0] * 360)
         ix = array("h", [0] * 360)
         iy = array("h", [0] * 360)
+        hx = array("h", [0] * 360)     # the HUD ring (core repairs)
+        hy = array("h", [0] * 360)
+        dx = array("h", [0] * 360)     # a deeper ring (core repairs)
+        dy = array("h", [0] * 360)
         ri = tr.r0 - 3
         for d in range(360):
             c = math.cos(d * D2R)
@@ -162,7 +211,13 @@ class OffRoadApp(App):
             sy[d] = int(CY + r * s + 0.5)
             ix[d] = int(CX + ri * c + 0.5)
             iy[d] = int(CY + ri * s + 0.5)
+            hx[d] = int(CX + HUD_R * c + 0.5)
+            hy[d] = int(CY + HUD_R * s + 0.5)
+            dx[d] = int(CX + CORE_R * c + 0.5)
+            dy[d] = int(CY + CORE_R * s + 0.5)
         self._sx, self._sy, self._ix, self._iy = sx, sy, ix, iy
+        self._hx, self._hy = hx, hy
+        self._dx, self._dy = dx, dy
         stars = []
         seed = 12345
         for _ in range(40):
@@ -179,27 +234,42 @@ class OffRoadApp(App):
     def _data(self):
         return self.ctx.settings.get("offroad")
 
-    def _record_key(self):
-        return "%s/%s" % (self.track.name, P.DIFFS[self.diff][0])
+    @staticmethod
+    def _key(i, d):
+        return "%s/%s" % (tracks.PLANETS[i][0], P.DIFFS[d][0])
 
-    def _best(self):
-        return self._data().get("best", {}).get(self._record_key(), 0)
+    def _migrate(self, data):
+        """First start of the racing version: Desert Easy is open. An old
+        (medal) save keeps what it had open: Desert at every difficulty,
+        and each planet after a bronze on the one before."""
+        keys = [self._key(0, EASY)]
+        if data:
+            best = data.get("best", {})
+            for i in range(len(tracks.PLANETS)):
+                for d in range(len(P.DIFFS)):
+                    ms = best.get(self._key(i - 1, d), 0) if i else 0
+                    if i == 0 or (ms and ms / 1000 * OLD_BONUS[d] <=
+                                  OLD_BRONZE[tracks.PLANETS[i - 1][0]]):
+                        if self._key(i, d) not in keys:
+                            keys.append(self._key(i, d))
+            data.pop("best", None)          # (5-lap times: not comparable)
+        data["open"] = keys
+        self.ctx.settings.set("offroad", data)
+        self.ctx.settings.save()
 
-    def medal(self, i, d):
-        """Medal on planet i at difficulty d, from the best time there."""
-        name = tracks.PLANETS[i][0]
-        ms = self._data().get("best", {}).get("%s/%s" % (name, P.DIFFS[d][0]), 0)
-        return medal_for(tracks.MEDALS[name], ms, d)
+    def _record(self, i=None, d=None):
+        """(best place, best time ms) on planet i at difficulty d, or
+        (0, 0) before the first race there."""
+        if i is None:
+            i, d = self.planet, self.diff
+        return tuple(self._data().get("races", {}).get(self._key(i, d), (0, 0)))
 
     def unlocked(self, i, d=None):
-        """Planet i at difficulty d is open: the first planet always, the
-        others after a medal on the planet before at the same difficulty.
-        Without d: open at any difficulty."""
-        if i == 0:
-            return True
+        """Planet i is open at difficulty d (without d: at any)."""
+        keys = self._data().get("open", ())
         if d is None:
-            return any(self.medal(i - 1, k) for k in range(len(P.DIFFS)))
-        return self.medal(i - 1, d) >= 1
+            return any(self._key(i, k) in keys for k in range(len(P.DIFFS)))
+        return self._key(i, d) in keys
 
     def _open_diff(self):
         """Keep the difficulty if it is open here, else the hardest open."""
@@ -209,17 +279,26 @@ class OffRoadApp(App):
                     self.diff = d
                     break
 
-    def _save(self, best_ms=None):
+    def _save(self):
         data = self._data()
         data["diff"] = self.diff
         data["planet"] = self.planet
-        if best_ms is not None:
-            data.setdefault("best", {})[self._record_key()] = best_ms
         self.ctx.settings.set("offroad", data)
         self.ctx.settings.save()
 
     def _new_race(self):
-        self.truck = P.Truck(self.track, tracks.START, self.diff)
+        """The grid: the ghosts in front (fastest first), you at the back.
+        progress starts negative behind the line, so a lap is a lap."""
+        tr = self.track
+        seed = time.ticks_ms() & 0xFFFF
+        self.ghosts = []
+        for i in range(len(GHOSTS)):
+            t = P.Truck(tr, tracks.START - i * GRID, self.diff)
+            t.progress = -i * GRID
+            self.ghosts.append(ai.Ghost(t, ai.SKILLS[self.diff][i], seed + i))
+        back = len(GHOSTS) * GRID
+        self.truck = P.Truck(tr, tracks.START - back, self.diff)
+        self.truck.progress = -back
         self.race_ms = 0
         self._speed_seg = 0
         self.lap = 1
@@ -231,18 +310,49 @@ class OffRoadApp(App):
         self.state = COUNT
         self._full = True
 
+    def position(self):
+        """Your place right now (1 = leading)."""
+        p = self.truck.progress
+        n = 1
+        for g in self.ghosts:
+            if g.finish_ms or g.t.progress > p:
+                n += 1
+        return n
+
     def _finish(self):
         self.state = FINISH
-        best = self._best()
-        self.new_best = not best or self.race_ms < best
-        old = self.medal(self.planet, self.diff)
-        self.medal_won = medal_for(self.track.medals, self.race_ms, self.diff)
-        self.unlocked_now = None
-        if old == 0 and self.medal_won and self.planet + 1 < len(tracks.PLANETS):
-            self.unlocked_now = "%s %s" % (tracks.PLANETS[self.planet + 1][0],
-                                           P.DIFFS[self.diff][0])
-        if self.new_best:
-            self._save(self.race_ms)
+        ms = self.race_ms
+        # the ghosts still racing: their time at their average speed so far
+        total = self.track.laps * 360
+        res = [(ms, "YOU", BODY_C, True)]
+        for g, (name, body, _) in zip(self.ghosts, GHOSTS):
+            gm = g.finish_ms
+            if not gm:
+                gm = int(ms * total / max(1.0, g.t.progress))
+                gm = max(gm, ms + 1)
+            res.append((gm, name, body, False))
+        res.sort(key=lambda r: r[0])
+        self.results = res
+        self.place = 1 + sum(1 for g in self.ghosts if g.finish_ms)
+        data = self._data()
+        races = data.setdefault("races", {})
+        key = self._key(self.planet, self.diff)
+        old_place, old_ms = self._record()
+        self.new_best = not old_ms or ms < old_ms
+        races[key] = [min(self.place, old_place or 9), min(ms, old_ms or ms)]
+        # a win opens the next planet (same difficulty) and the next
+        # difficulty here
+        self.unlocked_now = []
+        if self.place == 1:
+            keys = data.setdefault("open", [])
+            for i, d in ((self.planet + 1, self.diff), (self.planet, self.diff + 1)):
+                if i < len(tracks.PLANETS) and d < len(P.DIFFS):
+                    k = self._key(i, d)
+                    if k not in keys:
+                        keys.append(k)
+                        self.unlocked_now.append(k.replace("/", " "))
+        self.ctx.settings.set("offroad", data)
+        self.ctx.settings.save()
         self._full = True
 
     # ---------- input ----------
@@ -291,6 +401,7 @@ class OffRoadApp(App):
                 data = self._data()
                 if data.get("diff") != self.diff or data.get("planet") != self.planet:
                     self._save()            # remember planet and difficulty
+                self._load_planet(time.ticks_ms() & 0xFFFF)   # a new layout
                 self._new_race()
             elif st == FINISH:
                 self.state = TITLE          # back to the planets
@@ -314,8 +425,17 @@ class OffRoadApp(App):
         if st != RACE:
             return
         self.race_ms += dt
-        t = self.truck
         h = dt / 1000 / SUBSTEPS
+        total = self.track.laps * 360
+        for g in self.ghosts:
+            g.drive(dt / 1000)
+            gt = g.t
+            gh = dt / 1000 / GHOST_SUBSTEPS
+            for _ in range(GHOST_SUBSTEPS):
+                gt.progress += gt.step(gh)
+            if not g.finish_ms and gt.progress >= total:
+                g.finish_ms = self.race_ms
+        t = self.truck
         for _ in range(SUBSTEPS):
             t.last_land = P.LAND_NONE
             stalled = t.stall > 0
@@ -339,9 +459,9 @@ class OffRoadApp(App):
                 self._finish()
 
     # ---------- truck drawing ----------
-    def _frame(self):
-        """Screen position of the ground point and forward/up vectors."""
-        t = self.truck
+    def _frame(self, t):
+        """Screen position of truck t's ground point and its forward / up
+        vectors."""
         a = t.a * D2R
         nx, ny = math.cos(a), math.sin(a)
         tx, ty = -ny, nx
@@ -361,28 +481,49 @@ class OffRoadApp(App):
             i += 2
         fb.poly(0, 0, q, color, True)
 
-    def _draw_truck(self, fb):
-        fr = self._frame()
+    def _draw_truck(self, fb, t=None, body=BODY_C, cab=CAB_C, fr=None):
+        """Truck t (default: yours); only yours shows the landing
+        indicator. fr: its _frame, if known."""
+        you = t is None
+        if you:
+            t = self.truck
+        if fr is None:
+            fr = self._frame(t)
         bx, by, fx, fy, ux, uy = fr
-        crashed = self.truck.state == P.CRASHED
-        body = BODY_C
-        if crashed and (time.ticks_ms() // 120) & 1:
+        if t.state == P.CRASHED and (time.ticks_ms() // 120) & 1:
             body = ui.WHITE
         self._quad(fb, _CHASSIS, fr, body)
-        self._quad(fb, _CABIN, fr, CAB_C)
+        self._quad(fb, _CABIN, fr, cab)
         self._quad(fb, _WINDOW, fr, WIN_C)
         wheel = WHEEL_C
-        if self.truck.state == P.AIR and self.truck.indicator:
+        if you and t.state == P.AIR and t.indicator:
             # landing indicator: how it would go if we landed now
-            wheel = GRADE_C[self.truck.landing_grade()]
+            wheel = GRADE_C[t.landing_grade()]
         for x, y in _WHEELS:
             wx = int(bx + fx * x + ux * y + 0.5)
             wy = int(by + fy * x + uy * y + 0.5)
             fb.ellipse(wx, wy, WHEEL_R, WHEEL_R, wheel, True)
             fb.pixel(wx, wy, HUB_C)
 
-    def _truck_rect(self):
-        bx, by, fx, fy, ux, uy = self._frame()
+    def _draw_trucks(self, fb):
+        """The ghosts, then you on top."""
+        for g, (_, body, cab) in zip(self.ghosts, GHOSTS):
+            self._draw_truck(fb, g.t, body, cab)
+        self._draw_truck(fb)
+
+    def _draw_racer(self, fb, i, fr):
+        """Racer i (ghosts 0..3, then you) with its frame fr."""
+        if i < len(self.ghosts):
+            _, body, cab = GHOSTS[i]
+            self._draw_truck(fb, self.ghosts[i].t, body, cab, fr)
+        else:
+            self._draw_truck(fb, None, BODY_C, CAB_C, fr)
+
+    def _racers(self):
+        return [g.t for g in self.ghosts] + [self.truck]
+
+    def _truck_rect(self, t, fr=None):
+        bx, by, fx, fy, ux, uy = fr or self._frame(t)
         x0 = x1 = bx
         y0 = y1 = by
         for x, y in ((-9, 4), (9, 4), (9, 8), (-9, 8), (5, 12), (-3, 12),
@@ -399,50 +540,100 @@ class OffRoadApp(App):
         return (x0, y0, int(x1) + m + 1 - x0, int(y1) + m + 1 - y0)
 
     # ---------- background ----------
+    def _fill_run(self, fb, d0, d1, color):
+        """Ground slices d0..d1 (whole degrees, d1 - d0 < RUN) as one
+        polygon: the surface points, then the inner edge back."""
+        sx, sy, ix, iy = self._sx, self._sy, self._ix, self._iy
+        p = self._run
+        k = 0
+        for d in range(d0, d1 + 2):
+            a = d % 360
+            p[k] = sx[a]
+            p[k + 1] = sy[a]
+            k += 2
+        for d in range(d1 + 1, d0 - 1, -1):
+            a = d % 360
+            p[k] = ix[a]
+            p[k + 1] = iy[a]
+            k += 2
+        fb.poly(0, 0, self._run_mv[:k], color, True)
+
     def _draw_soil(self, fb, d0, d1):
-        """Terrain band (and its surface line) for whole degrees d0..d1."""
+        """Terrain band (and its surface line) for whole degrees d0..d1.
+        Runs of plain ground, mud or boost pads are filled as one polygon
+        each; lava and cracks slice by slice."""
         sx, sy, ix, iy = self._sx, self._sy, self._ix, self._iy
         q = self._poly
         tr = self.track
         kind = tr.kind
-        for d in range(d0, d1 + 1):
+        d = d0
+        while d <= d1:
             a = d % 360
-            b = (d + 1) % 360
-            q[0] = ix[a]; q[1] = iy[a]
-            q[2] = sx[a]; q[3] = sy[a]
-            q[4] = sx[b]; q[5] = sy[b]
-            q[6] = ix[b]; q[7] = iy[b]
             k = kind[a]
-            if k == tracks.LAVA:
-                fb.poly(0, 0, q, tracks.LAVA_C, True)
-                fb.line(sx[a], sy[a], sx[b], sy[b], tracks.LAVA_TOP_C)
+            if k == tracks.LAVA or k == tracks.CRACK:
+                b = (d + 1) % 360
+                q[0] = ix[a]; q[1] = iy[a]
+                q[2] = sx[a]; q[3] = sy[a]
+                q[4] = sx[b]; q[5] = sy[b]
+                q[6] = ix[b]; q[7] = iy[b]
+                if k == tracks.LAVA:
+                    fb.poly(0, 0, q, tracks.LAVA_C, True)
+                    fb.line(sx[a], sy[a], sx[b], sy[b], tracks.LAVA_TOP_C)
+                else:
+                    # cracked ground: the soil with dark zigzag cracks and
+                    # a broken surface line
+                    fb.poly(0, 0, q, tr.soil_c, True)
+                    if a % 2 == 0:
+                        fb.line(sx[a], sy[a], sx[b], sy[b], tr.top_c)
+                    mx = (sx[a] + sx[b] + ix[a] + ix[b]) // 4
+                    my = (sy[a] + sy[b] + iy[a] + iy[b]) // 4
+                    if a % 2:
+                        fb.line(sx[a], sy[a], mx, my, 0)
+                        fb.line(mx, my, ix[b], iy[b], 0)
+                    else:
+                        fb.line(sx[b], sy[b], mx, my, 0)
+                        fb.line(mx, my, ix[a], iy[a], 0)
+                d += 1
                 continue
-            fb.poly(0, 0, q, tracks.MUD_C if k == tracks.MUD else tr.soil_c, True)
-            if k == tracks.ROCK:
-                self._draw_rock(fb, a)
-            elif k == tracks.BOOST:
-                # a bright double line: the pad
-                fb.line(sx[a], sy[a], sx[b], sy[b], tracks.BOOST_C)
-                fb.line((sx[a] * 3 + ix[a]) // 4, (sy[a] * 3 + iy[a]) // 4,
-                        (sx[b] * 3 + ix[b]) // 4, (sy[b] * 3 + iy[b]) // 4,
-                        tracks.BOOST_C)
-            elif k != tracks.MUD:
-                fb.line(sx[a], sy[a], sx[b], sy[b], tr.top_c)
+            # a run of the same kind
+            e = d
+            while e < d1 and e - d < RUN - 1 and kind[(e + 1) % 360] == k:
+                e += 1
+            self._fill_run(fb, d, e, tracks.MUD_C if k == tracks.MUD else tr.soil_c)
+            for x in range(d, e + 1):
+                a = x % 360
+                b = (x + 1) % 360
+                if k == tracks.BOOST:
+                    # a bright double line: the pad
+                    fb.line(sx[a], sy[a], sx[b], sy[b], tracks.BOOST_C)
+                    fb.line((sx[a] * 3 + ix[a]) // 4, (sy[a] * 3 + iy[a]) // 4,
+                            (sx[b] * 3 + ix[b]) // 4, (sy[b] * 3 + iy[b]) // 4,
+                            tracks.BOOST_C)
+                elif k != tracks.MUD:
+                    fb.line(sx[a], sy[a], sx[b], sy[b], tr.top_c)
+            d = e + 1
 
-    def _draw_rock(self, fb, a):
-        tr = self.track
-        q = self._poly
-        r_top0 = tr.surface(a)
-        r_top1 = tr.surface(a + 1)
-        # the rock sits a little into the ground, like a boulder
-        r_base = max(min(r_top0, r_top1) - tracks.SPIKE_H, tr.r0 - 3)
-        pts = ((r_base, a), (r_top0, a), (r_top1, a + 1), (r_base, a + 1))
-        i = 0
-        for r, d in pts:
-            q[i] = int(CX + r * math.cos(d * D2R) + 0.5)
-            q[i + 1] = int(CY + r * math.sin(d * D2R) + 0.5)
-            i += 2
-        fb.poly(0, 0, q, tr.rock_c, True)
+    def _core_band(self, fb, a0, a1, color, deep=False):
+        """The planet core from the HUD ring (HUD_R; deep: CORE_R) out to
+        the soil, angles a0..a1, as one polygon in 3 degree steps
+        (precomputed points: no trig here)."""
+        ix, iy = self._ix, self._iy
+        hx, hy = (self._dx, self._dy) if deep else (self._hx, self._hy)
+        p = self._run
+        d0 = int(math.floor(a0))
+        n = min(RUN, (int(math.ceil(a1)) - d0 + 2) // 3 + 1)
+        k = 0
+        for i in range(n + 1):
+            a = (d0 + i * 3) % 360
+            p[k] = ix[a]
+            p[k + 1] = iy[a]
+            k += 2
+        for i in range(n, -1, -1):
+            a = (d0 + i * 3) % 360
+            p[k] = hx[a]
+            p[k + 1] = hy[a]
+            k += 2
+        fb.poly(0, 0, self._run_mv[:k], color, True)
 
     def _draw_flag(self, fb):
         a = tracks.START * D2R
@@ -483,11 +674,11 @@ class OffRoadApp(App):
             if x <= sx < x + w and y <= sy < y + h:
                 fb.pixel(sx, sy, STAR_C)
         if rmin < tr.r0:
-            r_in = max(rmin - 2, HUD_R)
-            if r_in < tr.r0 - 2:
-                ui.arc(fb, CX, CY, tr.r0 - 2, tr.r0 - 2 - r_in, a0, a1,
-                       tr.core_c, 3)
-            if rmin <= HUD_R:
+            # (a truck on a diagonal: its rectangle's inner corner reaches
+            # inside the HUD ring; redraw deeper, then the HUD again)
+            deep = rmin < HUD_R + 2
+            self._core_band(fb, a0, a1, tr.core_c, deep)
+            if deep:
                 self._hud_key = None          # erased part of the HUD
         self._draw_soil(fb, int(math.floor(a0)), int(math.ceil(a1)))
         if abs(ui.ang_diff(tracks.START, (a0 + a1) / 2)) <= (a1 - a0) / 2 + 6:
@@ -511,10 +702,12 @@ class OffRoadApp(App):
         if self._feedback:
             line1, c1 = self._feedback[0], self._feedback[1]
         else:
-            line1, c1 = "LAP %d/%d" % (min(self.lap, self.track.laps),
-                                       self.track.laps), ui.GREY
-        return (line1, c1, fmt_time(self.race_ms), ui.WHITE, t.level, seg,
-                heat, blink)
+            line1, c1 = "L%d/%d %s" % (min(self.lap, self.track.laps),
+                                       self.track.laps,
+                                       fmt_time(self.race_ms)), ui.GREY
+        pos = self.position()
+        return (line1, c1, "%d/%d" % (pos, len(GHOSTS) + 1),
+                PLACE_C[0] if pos == 1 else ui.WHITE, t.level, seg, heat, blink)
 
     def _draw_hud(self, fb, content):
         line1, c1, line2, c2, level, seg, heat, blink = content
@@ -551,18 +744,27 @@ class OffRoadApp(App):
     def _band(self, fb, h):
         fb.fill_rect(20, CY - h // 2, 200, h, 0)
 
-    def _draw_medals(self, fb, y):
-        """E / N / H with this planet's medal at each difficulty: a dot in
-        the medal colour, a grey ring = none yet, dark = locked."""
+    def _draw_records(self, fb, y):
+        """E / N / H with your best place on this planet at each: the
+        letter (dark = locked) and the place (gold = won, - = no race)."""
         for d in range(len(P.DIFFS)):
-            x = CX - 30 + d * 30
+            x = CX - 34 + d * 34
             open_ = self.unlocked(self.planet, d)
-            ui.text(fb, P.DIFFS[d][0][0], x - 6, y, DIFF_C[d] if open_ else ui.DARK)
-            m = self.medal(self.planet, d)
-            if m:
-                fb.ellipse(x + 6, y, 4, 4, MEDAL_C[m], True)
+            ui.text(fb, P.DIFFS[d][0][0], x - 5, y, DIFF_C[d] if open_ else ui.DARK)
+            place = self._record(self.planet, d)[0]
+            if place:
+                ui.text(fb, "%d" % place, x + 5, y, PLACE_C[min(place, len(PLACE_C)) - 1])
             else:
-                fb.ellipse(x + 6, y, 4, 4, ui.GREY if open_ else ui.DARK)
+                ui.text(fb, "-", x + 5, y, ui.GREY if open_ else ui.DARK)
+
+    def _how_to_open(self, d=None):
+        """What opens planet / difficulty d here: a win before it."""
+        i = self.planet
+        if d is not None and d > 0 and (i == 0 or self.unlocked(i, d - 1)):
+            return "win %s %s" % (tracks.PLANETS[i][0], P.DIFFS[d - 1][0])
+        if i == 0:
+            return "win %s EASY" % tracks.PLANETS[0][0]
+        return "win on %s" % tracks.PLANETS[i - 1][0]
 
     def _draw_all(self, fb):
         fb.fill(0)
@@ -576,13 +778,12 @@ class OffRoadApp(App):
             ui.text(fb, "< %s >" % name, CX, CY - 22, self.track.top_c, 2)
             ui.text(fb, "%d/%d" % (self.planet + 1, len(tracks.PLANETS)),
                     CX, CY - 6, ui.GREY)
-            self._draw_medals(fb, CY + 8)
+            self._draw_records(fb, CY + 8)
             if self.unlocked(self.planet):
                 ui.text(fb, "click: choose", CX, CY + 26, ui.GREY)
             else:
                 ui.text(fb, "LOCKED", CX, CY + 22, ui.RED)
-                ui.text(fb, "medal on %s" % tracks.PLANETS[self.planet - 1][0],
-                        CX, CY + 34, ui.GREY)
+                ui.text(fb, self._how_to_open(), CX, CY + 34, ui.GREY)
             return
         if st == DIFF:
             self._draw_truck(fb)
@@ -592,49 +793,41 @@ class OffRoadApp(App):
                     DIFF_C[self.diff], 2)
             if not self.unlocked(self.planet, self.diff):
                 ui.text(fb, "LOCKED", CX, CY + 6, ui.RED)
-                ui.text(fb, "medal on %s %s" % (tracks.PLANETS[self.planet - 1][0],
-                                                P.DIFFS[self.diff][0]),
-                        CX, CY + 18, ui.GREY)
+                ui.text(fb, self._how_to_open(self.diff), CX, CY + 18, ui.GREY)
                 return
-            bonus = ("time +10%", "", "time -10%")[self.diff]
-            if bonus:
-                ui.text(fb, bonus, CX, CY + 6, ui.GREY)
-            best = self._best()
-            ui.text(fb, "best %s" % (fmt_time(best) if best else "-"),
-                    CX, CY + 18, ui.GREY)
+            place, ms = self._record()
+            ui.text(fb, "%d trucks, %d laps" % (len(GHOSTS) + 1, self.track.laps),
+                    CX, CY + 6, ui.GREY)
+            ui.text(fb, "best %s %s" % (PLACE_N[place - 1], fmt_time(ms))
+                    if place else "best -", CX, CY + 18, ui.GREY)
             ui.text(fb, "click: start", CX, CY + 30, ui.GREY)
             return
         if st == FINISH:
-            self._band(fb, 100)
-            ui.text(fb, "FINISH", CX, CY - 42, ui.GREEN, 2)
-            ui.text(fb, fmt_time(self.race_ms), CX, CY - 24, ui.WHITE, 2)
-            # how the medal was judged: the time after the difficulty bonus
-            adj = self.race_ms * DIFF_BONUS[self.diff]
-            if self.diff == P.NORMAL:
-                judged = "NORMAL"
-            else:
-                judged = "%s %s = %s" % (P.DIFFS[self.diff][0],
-                                         ("+10%", "", "-10%")[self.diff],
-                                         fmt_time(adj))
-            ui.text(fb, judged, CX, CY - 8, DIFF_C[self.diff])
-            ui.text(fb, MEDAL_N[self.medal_won], CX, CY + 4, MEDAL_C[self.medal_won])
-            if self.medal_won < 3:
-                # the next medal up: its target and how far off this run was
-                target = self.track.medals[2 - self.medal_won]
-                ui.text(fb, "%s %s: %.1fs to go" % (
-                    MEDAL_N[self.medal_won + 1], fmt_time(target * 1000),
-                    adj / 1000 - target), CX, CY + 16, ui.GREY)
-            if self.unlocked_now:
-                ui.text(fb, "%s UNLOCKED!" % self.unlocked_now, CX, CY + 28,
-                        ui.CYAN)
-            elif self.new_best:
-                ui.text(fb, "NEW RECORD!", CX, CY + 28, ui.YELLOW)
-            else:
-                ui.text(fb, "record %s" % fmt_time(self._best()), CX, CY + 28,
-                        ui.GREY)
-            ui.text(fb, "click: planets", CX, CY + 40, ui.GREY)
+            self._band(fb, 124)
+            p = self.place
+            ui.text(fb, "%s PLACE%s" % (PLACE_N[p - 1], "!" if p == 1 else ""),
+                    CX, CY - 52, PLACE_C[p - 1], 2)
+            # the results: place, colour, name, time
+            for n, (ms, who, body, you) in enumerate(self.results):
+                y = CY - 34 + n * 11
+                fb.fill_rect(CX - 52, y - 3, 6, 6, body)
+                ui.text(fb, "%d %-4s %6s" % (n + 1, who, fmt_time(ms)), CX + 6, y,
+                        ui.WHITE if you else ui.GREY)
+            y = CY + 24
+            for k in self.unlocked_now:
+                ui.text(fb, "NEW: %s" % k, CX, y, ui.CYAN)
+                y += 11
+            if not self.unlocked_now:
+                ui.text(fb, "NEW RECORD!" if self.new_best else
+                        "record %s" % fmt_time(self._record()[1]), CX, y,
+                        ui.YELLOW if self.new_best else ui.GREY)
+                y += 11
+            ui.text(fb, "click: planets", CX, CY + 48, ui.GREY)
             return
-        self._draw_truck(fb)
+        if st in (COUNT, RACE, PAUSED):
+            self._draw_trucks(fb)
+        else:
+            self._draw_truck(fb)
         content = self._hud_content()
         self._draw_hud(fb, content)
         self._hud_key = content
@@ -650,23 +843,45 @@ class OffRoadApp(App):
             self._full = False
             self._draw_all(fb)
             display.show()
-            self._prev_rect = self._truck_rect()
+            self._prev_rects = [self._truck_rect(t) for t in self._racers()]
+            self._tick = 0
             return
         st = self.state
         if st not in (COUNT, RACE):
             return
-        old = self._prev_rect
-        self._repair(fb, old)
-        # HUD before the truck: its box may touch the truck's corner
+        racers = self._racers()
+        olds = self._prev_rects
+        # you every frame, the ghosts every other frame (half of them each
+        # frame), plus any ghost a repair would cut into
+        self._tick += 1
+        me = len(racers) - 1
+        todo = [i for i in range(me) if (i + self._tick) % 2] + [me]
+        while True:
+            fix = merge_rects([olds[i] for i in todo])
+            more = [i for i in range(me) if i not in todo and
+                    any(o[0] < r[0] + r[2] and r[0] < o[0] + o[2] and
+                        o[1] < r[1] + r[3] and r[1] < o[1] + o[3]
+                        for o in (olds[i],) for r in fix)]
+            if not more:
+                break
+            todo += more
+        todo.sort()
+        for r in fix:
+            self._repair(fb, r)
+        # HUD before the trucks: its box may touch a truck's corner
         content = self._hud_content()
         hud = content != self._hud_key
         if hud:
             self._hud_key = content
             self._draw_hud(fb, content)
-        self._draw_truck(fb)
-        new = self._truck_rect()
-        self._prev_rect = new
-        dirty = ui.union(old, new)
-        display.show_rect(dirty[0], dirty[1], dirty[2], dirty[3])
+        dirty = []
+        for i in todo:                  # (ghosts first, you on top)
+            fr = self._frame(racers[i])
+            self._draw_racer(fb, i, fr)
+            new = self._truck_rect(racers[i], fr)
+            dirty.append(ui.union(olds[i], new))
+            olds[i] = new
+        for x, y, w, h in merge_rects(dirty):
+            display.show_rect(x, y, w, h)
         if hud:
             display.show_rect(HUD_RECT[0], HUD_RECT[1], HUD_RECT[2], HUD_RECT[3])

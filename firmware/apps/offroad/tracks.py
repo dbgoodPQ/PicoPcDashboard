@@ -15,9 +15,7 @@ FLAT = 14              # degrees kept flat on each side of the start line
 WHEELBASE = 12         # px between the truck's wheels
 
 
-SOIL, ROCK, MUD, BOOST, LAVA = range(5)   # surface kinds (per degree)
-SPIKE_W = 4            # degrees: up, flat top, flat top, down
-SPIKE_H = 8            # px; its faces are ~80 degrees: a wall you must jump
+SOIL, MUD, BOOST, LAVA, CRACK = range(5)   # surface kinds (per degree)
 STEEP = 55             # degrees: steeper than this is a wall / a drop, not
                        # ground you stand on
 BOOST_W = 3            # degrees per boost pad
@@ -31,27 +29,27 @@ LAVA_TOP_C = ui.rgb(255, 210, 0)
 
 
 class Track:
-    def __init__(self, name, r0, gravity, laps, dunes, ramps, spikes,
-                 core_c, soil_c, top_c, rock_c, grip=1.0, medals=(0, 0, 0),
-                 mud=(), boosts=(), pits=(), shapes=(), gaps=(), land_tol=1.0, drag=0.0):
+    def __init__(self, name, r0, gravity, laps, dunes, ramps,
+                 core_c, soil_c, top_c, grip=1.0,
+                 mud=(), boosts=(), pits=(), shapes=(), gaps=(), land_tol=1.0, drag=0.0,
+                 cracks=()):
         self.name = name
         self.r0 = r0
         self.g = gravity
         self.grip = grip          # 1 = normal; lower = ice (slow to change speed)
         self.drag = drag          # ground drag per px/s (sand)
         self.land_tol = land_tol  # x the landing angle limits (ice: stricter)
-        self.medals = medals      # gold / silver / bronze target times, s
         self.laps = laps
         self.core_c = core_c      # planet inside
         self.soil_c = soil_c      # terrain band
         self.top_c = top_c        # thin surface line
-        self.rock_c = rock_c      # spikes
-        self.spikes = spikes      # start angles, for tests / hints
         self.mud = mud            # (start, length): slows you down
         self.boosts = boosts      # start angles of boost pads
         self.pits = pits          # (start, length, depth): lava, jump it
         self.gaps = gaps          # (start, length, depth): lava right after
                                   # a ramp: fly over it fast enough
+        self.cracks = cracks      # (start, length): cracked ground, breaks
+                                  # under a truck faster than CRACK_V
         h = array("f", [0.0] * 360)
         for d in range(360):
             a = d * ui.D2R
@@ -98,14 +96,12 @@ class Track:
         for at, length in mud:
             for i in range(length):
                 kind[(at + i) % 360] = MUD
+        for at, length in cracks:
+            for i in range(length):
+                kind[(at + i) % 360] = CRACK
         for at in boosts:
             for i in range(BOOST_W):
                 kind[(at + i) % 360] = BOOST
-        for at in spikes:
-            for i in range(1, SPIKE_W - 1):
-                h[(at + i) % 360] += SPIKE_H
-            for i in range(SPIKE_W - 1):        # the 3 slices it covers
-                kind[(at + i) % 360] = ROCK
         self.h = h
         self.kind = kind
 
@@ -130,11 +126,12 @@ class Track:
         dh = self.height(deg + half) - self.height(deg - half)
         return math.atan2(dh, 2 * half * r * ui.D2R) / ui.D2R
 
-    def ground_slope(self, deg):
+    def ground_slope(self, deg, s=None):
         """Slope of the ground the truck stands on. Right at a ramp edge or a
-        spike the half-degree window catches the near-vertical face; use the
-        ground on the other side of it instead."""
-        s = self.slope(deg)
+        drop the half-degree window catches the near-vertical face; use the
+        ground on the other side of it instead. s: slope(deg), if known."""
+        if s is None:
+            s = self.slope(deg)
         if abs(s) > STEEP:
             s0 = self.slope(deg - 1)
             s1 = self.slope(deg + 1)
@@ -152,142 +149,269 @@ def _base(dunes):
     return sum(a for a, _, _ in dunes) / 2
 
 
-# Placing spikes: leave at least SPIKE_CLEAR_S of driving at top speed
+# Placing lava pits: leave at least PIT_CLEAR_S of driving at top speed
 # after the furthest a ramp jump can land (tests/sim/test_offroad.py checks
 # this for every planet), so there is always time to see it and jump.
-SPIKE_CLEAR_S = 0.4
+PIT_CLEAR_S = 0.4
+
+# ---------- layouts ----------
+# Every race gets its own layout: 1-3 jump hills from the planet's pool
+# and 1-3 speed traps (cracked ground), placed at random. The rest of a
+# planet (gravity, grip, ground waves, colours, mud, boost pads, lava pits)
+# stays the same.
+#
+# A hill in a pool: ("r", length, height, land) = a ramp, ("s", points,
+# land) = a shape (points as in Track.shapes), ("g", length, height,
+# gap length, gap depth, land) = a ramp straight over a lava gap. land =
+# degrees after the hill that a flat-out jump can reach (measured in the
+# sim at up to 105 px/s, + 4; tests check it): nothing else is placed
+# there. The last hill in a
+# pool is the planet's signature hill (at most one per layout).
+CRACK_W = 8            # degrees of cracked ground per trap
+RUN_IN = 8             # degrees kept clear before a hill
+LAP_CLEAR = FLAT + 10  # degrees kept clear on each side of the start line
 
 
-def desert(spikes=True):
-    # three ramps and a tabletop (clear it flat out, land on the far slope)
+def _body(hill):
+    if hill[0] == "s":
+        return hill[1][-1][0]
+    return hill[1]
+
+
+HILL_SLOPE = 12        # max ground-wave slope under a hill (degrees) ...
+CRACK_SLOPE = 15       # ... and under cracks
+
+
+def _steep(spec, a, b, limit):
+    """Do the planet's ground waves slope more than `limit` degrees
+    anywhere from lap degree a to b?"""
+    for x in range(a, b + 1, 2):
+        d = (START + x) * ui.D2R
+        dh = 0.0                      # px per radian of the waves
+        for amp, freq, phase in spec["dunes"]:
+            dh += amp * freq * math.cos(freq * d + phase) / 2
+        if abs(dh) > 62 * math.tan(limit * ui.D2R):   # (r ~ 62 px)
+            return True
+    return False
+
+
+class _Rand:
+    """Small LCG: the same layouts on the PC and on the Pico."""
+
+    def __init__(self, seed):
+        self.x = (seed * 7919 + 1) & 0x7FFFFFFF
+
+    def n(self, m):
+        self.x = (self.x * 1103515245 + 12345) & 0x7FFFFFFF
+        return (self.x >> 8) % m
+
+
+def random_layout(spec, seed):
+    """(hills, cracks): hills = [(pool index, angle)], cracks = [angle].
+    Footprints (a hill with its run-in and landing zone, a trap with its
+    approach) never overlap each other or the planet's blocked ranges."""
+    rnd = _Rand(seed * 31 + sum(ord(c) for c in spec["name"]))
+    best = ([], [])
+    for _ in range(100):            # (until at least one hill and one trap)
+        hills, cracks = _try_layout(spec, rnd)
+        if hills and cracks:
+            return hills, cracks
+        if len(hills) + len(cracks) > len(best[0]) + len(best[1]):
+            best = (hills, cracks)
+    return best
+
+
+# What may not overlap: H = a hill (with its run-in), L = where its jumps
+# land, C = cracks, A = a trap's approach (no landings there: time to slow
+# down or jump), B = blocked by the planet (lava pits and the run-up to
+# them), P = where a fast hop over a pit comes down, G = a lava-gap ramp
+# (not in P: landing on its face, you are too slow to clear the gap). A hill may stand in an approach (you take it slowly),
+# landing zones may overlap each other and run past the finish line.
+_CLASH = {"H": "HLCB", "L": "HCAB", "C": "HLCB", "A": "LB", "G": "P"}
+
+
+def _try_layout(spec, rnd):
+    pool = spec["pool"]
+    approach = spec.get("approach", 30)
+    spans = [("B", a, b) for a, b in spec.get("blocked", ())]
+    spans += [("P", a, b) for a, b in spec.get("pit_land", ())]
+    # mud, boost pads: not on cracks nor their approach (hopping out of
+    # mud or a boost would land you on them)
+    keep_off = spec.get("no_crack", ())
+    room = 360 - 2 * LAP_CLEAR
+    hills, cracks = [], []
+
+    def ok(kind, a, b):
+        bad = _CLASH[kind]
+        for k, x, y in spans:
+            if k in bad and a < y and x < b:
+                return False
+        return True
+
+    def add(kind, a, b):
+        spans.append((kind, a, b))
+        if b > 360:                             # (past the finish line)
+            spans.append((kind, a - 360, b - 360))
+
+    sig = len(pool) - 1
+    for _ in range(1 + rnd.n(3)):
+        for _ in range(40):
+            i = rnd.n(len(pool))
+            if i == sig and any(h[0] == sig for h in hills):
+                continue
+            hill = pool[i]
+            x = LAP_CLEAR + RUN_IN + rnd.n(room)
+            end = x + _body(hill)
+            if (end <= 360 - LAP_CLEAR and ok("H", x - RUN_IN, end) and
+                    (hill[0] != "g" or ok("G", x - RUN_IN, end)) and
+                    ok("L", end, end + hill[-1]) and
+                    # (a steep wave under the run-in or the start of the
+                    # hill makes it a wall)
+                    not _steep(spec, x - RUN_IN, min(end, x + 12), HILL_SLOPE)):
+                add("H", x - RUN_IN, end)
+                add("L", end, end + hill[-1])
+                hills.append((i, (START + x) % 360))
+                break
+    for _ in range(1 + rnd.n(3)):
+        for _ in range(40):
+            x = LAP_CLEAR + rnd.n(room - CRACK_W)
+            end = x + CRACK_W + 3
+            if (ok("C", x, end) and ok("A", x - approach, x) and
+                    all(not (x - approach < v and u < x + CRACK_W) for u, v in keep_off) and
+                    not _steep(spec, x, x + CRACK_W, CRACK_SLOPE)):
+                add("C", x, end)
+                add("A", x - approach, x)
+                cracks.append((START + x) % 360)
+                break
+    return hills, cracks
+
+
+def build(spec, hazards=True, seed=None, layout=None):
+    """A planet's Track. seed: a random layout (None: seed 0, the layout
+    shown on the planet screen); layout: (hills, cracks) given instead."""
+    if layout is None:
+        layout = random_layout(spec, seed or 0)
+    hills, cracks = layout
+    ramps, shapes, gaps = [], [], []
+    for i, at in hills:
+        hill = spec["pool"][i]
+        if hill[0] == "s":
+            shapes.append((at, hill[1]))
+        else:
+            ramps.append((at, hill[1], hill[2]))
+            if hill[0] == "g" and hazards:
+                gaps.append((at + hill[1], hill[3], hill[4]))
     return Track(
-        "DESERT", r0=60, gravity=260.0, laps=5, drag=0.35,
-        dunes=((7, 3, 0.4), (4, 7, 1.9), (2, 13, 0.7)),
-        # (start angle, length in degrees, height in px)
-        ramps=((318, 13, 9), (20, 10, 7), (215, 12, 9)),
-        shapes=(DESERT_TABLE,),
-        # rock spikes (start angles): jump them or crash
-        # (on flat / downhill ground: a spike on an upslope is hard to
-        # clear because a jump lands on the rising ground in front of it)
-        spikes=(202, 306) if spikes else (),
-        core_c=ui.rgb(110, 70, 40),
-        soil_c=ui.rgb(215, 165, 90),
-        top_c=ui.rgb(250, 215, 140),
-        rock_c=ui.rgb(120, 110, 105),
-        medals=MEDALS_DESERT,
+        spec["name"], r0=60, gravity=spec["g"], laps=3,
+        grip=spec.get("grip", 1.0), land_tol=spec.get("land_tol", 1.0),
+        drag=spec.get("drag", 0.0), dunes=spec["dunes"],
+        ramps=ramps, shapes=shapes, gaps=gaps,
+        pits=spec.get("pits", ()) if hazards else (),
+        mud=spec.get("mud", ()), boosts=spec.get("boosts", ()),
+        cracks=[(at, CRACK_W) for at in cracks] if hazards else (),
+        core_c=spec["core_c"], soil_c=spec["soil_c"], top_c=spec["top_c"],
     )
 
 
-def moon(spikes=True):
-    # low gravity: long floaty jumps. Two big launch ramps, long ground
-    # stretches with spikes in between; smooth craters and hills (no small
-    # bumps) so the landing slope is easy to read.
-    return Track(
-        "MOON", r0=60, gravity=140.0, laps=5,
-        dunes=((7, 3, 1.2), (4, 5, 0.3)),
-        # two big kickers: steep, you leave nose-high and lean a lot
-        ramps=((32, 12, 18), (202, 14, 16)),
-        spikes=MOON_SPIKES if spikes else (),
-        core_c=ui.rgb(60, 60, 75),
-        soil_c=ui.rgb(165, 165, 175),
-        top_c=ui.rgb(225, 225, 235),
-        rock_c=ui.rgb(95, 90, 110),
-        medals=MEDALS_MOON,
-    )
+def _lap(a, b):
+    """Absolute angles a..b as a (from, to) range in lap degrees."""
+    x = (a - START) % 360
+    return (x, x + (b - a) % 360)
 
 
-def ice(spikes=True):
-    # low grip: speed changes slowly (weak engine and brakes), landings
-    # slide and must be cleaner. A ramp and a step-down onto a downhill.
-    return Track(
-        "ICE", r0=60, gravity=260.0, grip=0.35, land_tol=0.75, laps=5,
-        dunes=((6, 2, 2.5), (3, 4, 0.9)),
-        ramps=((190, 14, 10),),
-        shapes=(ICE_STEP,),
-        spikes=ICE_SPIKES if spikes else (),
-        core_c=ui.rgb(40, 70, 115),
-        soil_c=ui.rgb(185, 220, 245),
-        top_c=ui.rgb(255, 255, 255),
-        rock_c=ui.rgb(80, 105, 135),
-        medals=MEDALS_ICE,
-    )
-
-
-def jungle(spikes=True):
-    # whoops (a row of bumps), mud in the landing zones (hop it to keep
-    # your speed), a boost pad up the ramp. (spikes=False: no spike)
-    return Track(
-        "JUNGLE", r0=60, gravity=260.0, laps=5,
-        dunes=JUNGLE_DUNES,
-        ramps=JUNGLE_RAMPS,
-        shapes=(JUNGLE_WHOOPS,),
-        spikes=JUNGLE_SPIKES if spikes else (),
-        mud=JUNGLE_MUD,
-        boosts=JUNGLE_BOOSTS,
-        core_c=ui.rgb(45, 35, 20),
-        soil_c=ui.rgb(60, 140, 50),
-        top_c=ui.rgb(140, 220, 90),
-        rock_c=ui.rgb(110, 105, 95),
-        medals=MEDALS_JUNGLE,
-    )
-
-
-def volcano(spikes=True):
-    # heavy gravity: short, sharp jumps that come down hard (cleaner
-    # landings); lava pits to jump, and a ramp over a lava gap (with a boost
-    # pad before it). (spikes=False: no lava at all)
-    return Track(
-        "VOLCANO", r0=60, gravity=360.0, land_tol=0.75, laps=5,
-        dunes=VOLCANO_DUNES,
-        ramps=VOLCANO_RAMPS,
-        spikes=VOLCANO_SPIKES if spikes else (),
-        pits=VOLCANO_PITS if spikes else (),
-        gaps=VOLCANO_GAPS if spikes else (),
-        boosts=VOLCANO_BOOSTS,
-        core_c=ui.rgb(90, 20, 10),
-        soil_c=ui.rgb(70, 62, 60),
-        top_c=ui.rgb(150, 120, 105),
-        rock_c=ui.rgb(35, 30, 30),
-        medals=MEDALS_VOLCANO,
-    )
-
-
-# layouts, spikes and medal times: medals = autopilot time on Normal
-# + 15 % / 35 % / 60 % (rounded to 0.5 s; see test_offroad.py)
-MOON_SPIKES = (26, 184)
 # tabletop: up, a long flat top, down. Clear it (jump at the lip) and land
 # on the far slope, or land on the top and lose speed
+DESERT_TABLE = ((0, 0), (10, 10), (36, 10), (48, 0))
 # step-down: a long gentle climb, then a drop onto a downhill. Land on the
 # downhill nose-down; a bad landing slides on the ice
-ICE_STEP = (80, ((0, 0), (24, 12), (25, 7), (75, -5), (90, 0)))
-DESERT_TABLE = (92, ((0, 0), (10, 10), (36, 10), (48, 0)))
-ICE_SPIKES = (30,)
-JUNGLE_DUNES = ((5, 4, 0.7), (3, 9, 2.1))
-JUNGLE_RAMPS = ((98, 13, 10),)
+ICE_STEP = ((0, 0), (24, 12), (25, 7), (75, -5), (90, 0))
 # whoops: a row of bumps. Flat out they throw you from crest to crest
 # (rough landings); slow down to roll them, or fly the whole row
-JUNGLE_WHOOPS = (25, ((0, 0), (5, 4), (10, 0), (15, 4), (20, 0), (25, 4), (30, 0),
-                       (35, 4), (40, 0), (45, 4), (50, 0)))
-JUNGLE_SPIKES = (236,)
+JUNGLE_WHOOPS = ((0, 0), (5, 4), (10, 0), (15, 4), (20, 0), (25, 4), (30, 0),
+                 (35, 4), (40, 0), (45, 4), (50, 0))
+
+DESERT = dict(
+    # sand drags a little; a tabletop
+    name="DESERT", g=260.0, drag=0.35,
+    dunes=((7, 3, 0.4), (4, 7, 1.9), (2, 13, 0.7)),
+    pool=(("r", 8, 5, 40), ("r", 11, 8, 35), ("r", 13, 11, 32),
+          ("s", DESERT_TABLE, 18)),
+    core_c=ui.rgb(110, 70, 40), soil_c=ui.rgb(215, 165, 90),
+    top_c=ui.rgb(250, 215, 140),
+)
+MOON = dict(
+    # low gravity: long floaty jumps; smooth craters and hills so the
+    # landing slope is easy to read. Big kickers: you leave nose-high
+    name="MOON", g=140.0, approach=40,
+    dunes=((7, 3, 1.2), (4, 5, 0.3)),
+    pool=(("r", 8, 5, 91), ("r", 11, 8, 87), ("r", 13, 11, 76),
+          ("r", 14, 15, 68)),
+    core_c=ui.rgb(60, 60, 75), soil_c=ui.rgb(165, 165, 175),
+    top_c=ui.rgb(225, 225, 235),
+)
+ICE = dict(
+    # low grip: the engine and brakes answer late, landings slide and must
+    # be cleaner (brake early for the cracks); a step-down onto a downhill
+    name="ICE", g=260.0, grip=0.35, land_tol=0.75, approach=60,
+    dunes=((6, 2, 2.5), (3, 4, 0.9)),
+    pool=(("r", 8, 5, 47), ("r", 11, 8, 42), ("r", 14, 10, 42),
+          ("s", ICE_STEP, 44)),
+    core_c=ui.rgb(40, 70, 115), soil_c=ui.rgb(185, 220, 245),
+    top_c=ui.rgb(255, 255, 255),
+)
 JUNGLE_MUD = ((145, 22), (250, 20), (300, 20))
-JUNGLE_BOOSTS = (96,)
-VOLCANO_DUNES = ((6, 3, 0.2), (3, 6, 1.1))
-VOLCANO_RAMPS = ((60, 12, 10), (170, 12, 10))
-VOLCANO_SPIKES = ()
-# a ramp straight over a lava gap: too slow and you fall short into it
-VOLCANO_GAPS = ((72, 10, 6),)
+JUNGLE = dict(
+    # mud (hop it to keep your speed), a boost pad, whoops
+    name="JUNGLE", g=260.0,
+    dunes=((5, 4, 0.7), (3, 9, 2.1)),
+    mud=JUNGLE_MUD, boosts=(96,),
+    no_crack=tuple(_lap(a, a + n) for a, n in JUNGLE_MUD) + (_lap(93, 102),),
+    pool=(("r", 8, 5, 59), ("r", 11, 8, 57), ("r", 13, 10, 53),
+          ("s", JUNGLE_WHOOPS, 33)),
+    core_c=ui.rgb(45, 35, 20), soil_c=ui.rgb(60, 140, 50),
+    top_c=ui.rgb(140, 220, 90),
+)
 VOLCANO_PITS = ((20, 8, 5), (158, 8, 5))
-VOLCANO_BOOSTS = (52, 136)
-MEDALS_DESERT = (44.5, 52.0, 61.5)
-MEDALS_MOON = (36.5, 43.0, 51.0)
-MEDALS_ICE = (56.5, 66.0, 78.5)
-MEDALS_JUNGLE = (40.0, 47.0, 55.5)
-MEDALS_VOLCANO = (33.0, 38.5, 46.0)
+VOLCANO = dict(
+    # heavy gravity: short, sharp jumps that come down hard (cleaner
+    # landings); lava pits to jump, a ramp straight over a lava gap (too
+    # slow and you fall in)
+    name="VOLCANO", g=360.0, land_tol=0.75,
+    dunes=((6, 3, 0.2), (3, 6, 1.1)),
+    pits=VOLCANO_PITS, boosts=(52, 136),
+    # a hill's landing must leave time to jump a pit: keep hills (and
+    # cracks) off the pits and the ground just before them
+    blocked=tuple(_lap(a - 35, a + n + 12) for a, n, _ in VOLCANO_PITS),
+    pit_land=tuple(_lap(a + n, a + n + 30) for a, n, _ in VOLCANO_PITS),
+    no_crack=(_lap(49, 58), _lap(133, 142)),
+    pool=(("r", 8, 5, 46), ("r", 11, 8, 43), ("r", 12, 10, 41),
+          ("g", 12, 10, 10, 6, 41)),
+    core_c=ui.rgb(90, 20, 10), soil_c=ui.rgb(70, 62, 60),
+    top_c=ui.rgb(150, 120, 105),
+)
+
+
+
+def desert(hazards=True, seed=None, layout=None):
+    return build(DESERT, hazards, seed, layout)
+
+
+def moon(hazards=True, seed=None, layout=None):
+    return build(MOON, hazards, seed, layout)
+
+
+def ice(hazards=True, seed=None, layout=None):
+    return build(ICE, hazards, seed, layout)
+
+
+def jungle(hazards=True, seed=None, layout=None):
+    return build(JUNGLE, hazards, seed, layout)
+
+
+def volcano(hazards=True, seed=None, layout=None):
+    return build(VOLCANO, hazards, seed, layout)
+
 
 # the planets in unlock order: (name, builder)
 PLANETS = (("DESERT", desert), ("MOON", moon), ("ICE", ice),
            ("JUNGLE", jungle), ("VOLCANO", volcano))
-
-# medal targets by planet name (without building the planet)
-MEDALS = {"DESERT": MEDALS_DESERT, "MOON": MEDALS_MOON, "ICE": MEDALS_ICE,
-          "JUNGLE": MEDALS_JUNGLE, "VOLCANO": MEDALS_VOLCANO}

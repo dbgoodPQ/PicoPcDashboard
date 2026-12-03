@@ -26,8 +26,8 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 10b-2 | Orbit OffRoad: ramp / jump nose-up kick (lean to land), mud (slows you), boost pads, lava pits, Jungle + Volcano (heavy gravity) planets | ✅ tested on hardware |
 | 10b-2b | Orbit OffRoad: a signature hill per planet (tabletop, kickers, step-down, whoops, lava gap), momentum carries you off crests, speed cap | ✅ tested on hardware |
 | 11a | Orbit OffRoad: gas pedal (engine power, hills cost speed), brakes, sand / mud drag, late engine on ice, harder landings, engine heat (overheat = stall), speed / gas / heat HUD | ✅ tested on hardware |
-| 11b | Orbit OffRoad: speed traps on every planet (full gas fails, slow down for them) | in progress |
-| 11c | Orbit OffRoad: race against 4 ghost trucks (3 laps, places instead of medals) | planned |
+| 11b | Orbit OffRoad: random layouts each race (1-3 jump hills, 1-3 cracked-ground traps: a speed limit, slow down or jump), stronger low gas | ✅ tested on hardware |
+| 11c | Orbit OffRoad: race against 3 ghost trucks (same physics, no collisions, mistakes; 3 laps, staggered grid, places instead of medals, a win unlocks the next planet and difficulty), faster drawing | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -63,17 +63,21 @@ heats the engine, gas 4 or less cools it; overheated it stalls for 2 s. The
 HUD shows your speed (green bar), the gas (white tick) and the engine heat
 (thin bar). Ramps and jumps kick the nose up (more when faster or steeper):
 lean forward to land. During the 3-2-1 countdown you can set the gas.
-Rock spikes and lava pits must be jumped (touching lava is a crash); mud (dark
+Cracked ground (soil with zigzag lines) breaks under a fast truck or a
+landing: slow down or jump it. Lava pits must be jumped (touching lava is a
+crash); mud (dark
 brown) slows you down unless you hop over it; boost pads (cyan) give a burst
 of extra power. Rolling slowly off a ramp edge tips the truck nose-down: lean
 back or crash. Planets: Desert (tabletop: clear it flat out), Moon (low
 gravity, two big kickers), Ice (low grip, step-down onto a downhill, cleaner
 landings), Jungle (whoops, mud), Volcano (heavy gravity, lava pits, a ramp
-over a lava gap). Pick a planet (rotate, click), then the difficulty
-(Easy / Normal / Hard; long press = back to the planets). Each planet has
-bronze / silver / gold times; Easy counts your time +10 %, Hard -10 %. A medal
-on a planet at a difficulty unlocks that difficulty on the next planet (the
-Desert is open on all three). Long press in a race pauses it (click =
+over a lava gap). The hills and traps are placed at random each race. Pick a
+planet (rotate, click), then the difficulty (Easy / Normal / Hard; long press
+= back to the planets). You race 3 ghost trucks (same physics, no collisions;
+they make mistakes) over 3 laps, starting at the back of the grid; the HUD
+shows your lap, time and place. A win opens the next planet at that
+difficulty and the next difficulty on that planet (a new player starts with
+Desert Easy); your best place and time are saved. Long press in a race pauses it (click =
 resume, long press again = quit to the planets); long press on the planets
 leaves the game.
 
@@ -181,7 +185,8 @@ firmware/
   apps/              menu, stats, settings, pomodoro, stopwatch, countdown,
                      games (pong, snake, defender), tools (dice, coin, pick)
   apps/offroad/      Orbit OffRoad: game.py (screens, drawing), physics.py
-                     (truck + tuning values), tracks.py (planets)
+                     (truck + tuning values), tracks.py (planets, layouts),
+                     ai.py (ghost drivers)
   tests/             on-device tests (mpremote run, not deployed):
                      test_display, test_encoder, test_stats_redraw, stress
   tests/sim/         logic tests that run on the PC with plain Python

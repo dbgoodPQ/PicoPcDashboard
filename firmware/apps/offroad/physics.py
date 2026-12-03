@@ -12,7 +12,7 @@
 
 import math
 from core.ui import D2R, clamp, ang_diff
-from apps.offroad.tracks import MUD, BOOST, LAVA
+from apps.offroad.tracks import SOIL, MUD, BOOST, LAVA, CRACK
 
 # Gas pedal: the knob sets `level` (0..LEVEL_MAX = gas, below 0 = brake)
 # and it stays where you leave it. The gas is engine power, not a speed:
@@ -29,7 +29,7 @@ ENGINE_MAX = 240.0     # full gas force when slow, px/s^2 (x grip: ice spins)
 POWER = LEVEL_MAX * SPEED_STEP * (LEVEL_MAX * SPEED_STEP * AIR_K + ROLL)
                        # full gas power: force x speed (balances drag at top)
 # share of the power per gas level, so each click adds SPEED_STEP on the flat
-GAS_POWER = (0.0, 0.142, 0.242, 0.342, 0.459, 0.703, 1.0)
+GAS_POWER = (0.0, 0.0368, 0.1255, 0.2662, 0.4589, 0.7035, 1.0)
 BRAKE = 240.0          # full brake (level LEVEL_MIN), px/s^2
 MUD_K = 4.2            # extra drag per px/s in mud: ~40 px/s at full gas
 GAS_LAG = 0.8          # s x (1 - grip): on ice the engine answers late
@@ -63,7 +63,7 @@ LEDGE_VT = 30.0        # px/s: at least this forward speed off a ledge, so
 # (perfect / ok / rough, degrees; beyond rough = crash), landing indicator,
 # ramp / jump kick strength (x KICK_DEG), engine heating (x HEAT_RATE)
 DIFFS = (
-    ("EASY", 40.0, 12, 25, 50, True, 0.6, 0.7),
+    ("EASY", 60.0, 12, 25, 50, True, 0.6, 0.7),
     ("NORMAL", 0.0, 8, 16, 30, False, 1.0, 1.0),
     ("HARD", 0.0, 6, 14, 28, False, 1.0, 1.25),
 )
@@ -78,7 +78,11 @@ CREST_V = 40.0         # px/s: slower than this never leaves a crest
 CREST_K = 2.0          # takeoff when the ground bends this x faster than
                        # gravity can bend the path
 FACE_PX = 2.0          # px: flying this far into the ground = hit a face
-LAVA_BACK = 30         # degrees back from a lava pit: room to speed up
+LAVA_BACK = 30         # degrees back from a lava pit (or cracks): room to
+                       # speed up
+GAP_BACK = 30          # ...and this much more before a lava gap's ramp
+CRACK_V = 56.0         # px/s: cracked ground breaks under a faster truck
+                       # (gas 3 is 48 on the flat): slow down or jump it
 
 BOOST_S = 1.0          # boost pad: this long (s)...
 BOOST_ENGINE = 1.6     # ...the engine has this x full power
@@ -127,6 +131,8 @@ class Truck:
         self.boost = 0.0        # s of boost left
         self.land_a = self.a
         self.land_slope = self.tilt
+        self._gs_a = -1.0       # angle whose ground slope is in _gs
+        self._gs = 0.0
 
     # ---------- input ----------
     def knob(self, steps):
@@ -189,7 +195,8 @@ class Truck:
                 return 0.0
             if kd == BOOST:
                 self.boost = BOOST_S
-            s = tr.ground_slope(self.a)
+            # (the slope under us was worked out by the last step)
+            s = self._gs if self._gs_a == self.a else tr.ground_slope(self.a)
             pull = tr.g * math.sin(s * D2R)        # gravity along the slope
             # the engine follows the pedal, late on ice
             want = self.level if engine_on else 0
@@ -211,7 +218,9 @@ class Truck:
                 i = min(int(gas), LEVEL_MAX - 1)
                 gas = GAS_POWER[i] + (GAS_POWER[i + 1] - GAS_POWER[i]) * (gas - i)
                 k = BOOST_ENGINE if self.boost > 0 and gas > 0 else 1.0
-                force = gas * k * min(ENGINE_MAX * grip, POWER / max(1.0, abs(v)))
+                # (full grip-limited pull when slow at any gas: gas 1 pulls
+                # away and crawls up hills; the gas sets the power)
+                force = min(ENGINE_MAX * grip * k, gas * k * POWER / max(1.0, abs(v)))
                 brake = BRAKE * grip * max(0.0, -self.gas) / -LEVEL_MIN
             drag = tr.drag + (MUD_K if kd == MUD else 0.0)
             if self.slide <= 0:                    # (a slide keeps its speed)
@@ -226,22 +235,29 @@ class Truck:
             else:
                 v = 0.0
             self.v = clamp(v, -V_MAX, V_MAX)
+            if kd == CRACK and abs(self.v) > CRACK_V:
+                self._crash()                      # the cracks break
+                return 0.0
             # move as a free body from the ground along the slope...
             vt = self.v * math.cos(s * D2R)
             vr = self.v * math.sin(s * D2R)
             na = self.a + vt * h / self.r / D2R
-            # a wall ahead (rock spike): crash into it, or bounce back
-            # when crawling. "Ahead" depends on the direction of travel.
-            if self.v != 0 and tr.slope(na) * (1 if self.v > 0 else -1) > WALL:
+            # a wall ahead: crash into it, or bounce back when crawling.
+            # "Ahead" depends on the direction of travel.
+            # (only if the ground ahead is higher: on top of a pit's far
+            # rim the wall is behind you)
+            sn = tr.slope(na)
+            if (self.v != 0 and sn * (1 if self.v > 0 else -1) > WALL and
+                    tr.height(na) > tr.height(self.a)):
                 if abs(self.v) > BUMP_V:
                     self._crash()
                 else:
                     self.v = -self.v * 0.5
                 return 0.0
-            # a ledge ahead (ramp edge, back of a spike): roll off it. Slowly,
+            # a ledge ahead (ramp edge): roll off it. Slowly,
             # the front goes over first and the truck tips nose down.
             k = 1 if self.v > 0 else -1
-            if (self.v != 0 and tr.slope(na) * k < -WALL and
+            if (self.v != 0 and sn * k < -WALL and
                     tr.height(na) < tr.height(self.a)):
                 # leave along the ground we were on, not along the drop
                 s = tr.slope(self.a - k)
@@ -261,7 +277,8 @@ class Truck:
             ground = tr.surface(na)
             # a crest: the ground bends down faster than gravity can bend
             # our path at this speed -> momentum carries us off it
-            bend = (s - tr.ground_slope(na)) * k / h            # deg/s
+            gn = tr.ground_slope(na, sn)
+            bend = (s - gn) * k / h                             # deg/s
             hold = tr.g / max(abs(self.v), 1.0) / D2R
             if nr > ground + TAKEOFF_GAP or (nr > ground and abs(self.v) > CREST_V
                                              and bend > hold * CREST_K):
@@ -272,7 +289,8 @@ class Truck:
                 self._take_off()
             else:
                 self.a, self.r = na % 360, ground
-                self.tilt = tr.ground_slope(self.a)
+                self.tilt = gn
+                self._gs_a, self._gs = self.a, gn
         else:  # AIR
             r = self.r
             if self.jump_buf > 0:
@@ -293,7 +311,7 @@ class Truck:
             ground = tr.surface(self.a)
             if self.r <= ground:
                 # the ground rose past the truck faster than it fell: it
-                # flew into a face (a lava pit's far lip, a spike), not onto
+                # flew into a face (a lava pit's far lip), not onto
                 # the top
                 face = ground - self.r > abs(self.vr) * h + FACE_PX
                 self.r = ground
@@ -350,24 +368,42 @@ class Truck:
     def _respawn_spot(self):
         """RESPAWN_BACK degrees back from the crash, but never behind a
         ledge: restarting slowly in front of one would just crash again.
-        After lava: LAVA_BACK degrees before the pit, to speed up again."""
+        After lava or cracks: LAVA_BACK degrees before them, to get going
+        again."""
         k = self.crash_dir
         tr = self.track
         a = self.a
         dist = RESPAWN_BACK
-        for i in range(3):              # in the lava, or on the far lip
-            if tr.kind_at(a - i * k) == LAVA:
+        for i in range(3):              # in the lava / cracks, or just past
+            kd = tr.kind_at(a - i * k)
+            if kd == LAVA or kd == CRACK:
                 a -= i * k
-                while tr.kind_at(a) == LAVA:
+                while tr.kind_at(a) == kd:
                     a -= k
                 dist = LAVA_BACK
+                # a lava gap: its ramp is right before it, start before
+                # the ramp with room to speed up
+                for g in tr.gaps:
+                    if abs(ang_diff(g[0], a)) < 3:
+                        dist += GAP_BACK
                 break
         back = a - dist * k
+        # (never behind another lava pit: restart just past it)
+        b0 = back
+        for i in range(dist):
+            if tr.kind_at(b0 + i * k) == LAVA:
+                back = b0 + (i + 4) * k
         for i in range(dist):
             x = back + i * k
             # (a pit's edge is a drop too, but past it is lava)
             if tr.slope(x) * k < -WALL and tr.kind_at(x + 3 * k) != LAVA:
                 return x + 3 * k          # just past the drop
+        # never on (or right in front of) lava or cracks
+        for _ in range(60):
+            if all(tr.kind_at(back + i * k) in (SOIL, MUD, BOOST)
+                   for i in range(-2, 6)):
+                break
+            back -= k
         return back
 
     def _crash(self):
@@ -379,7 +415,8 @@ class Truck:
         self.last_land = LAND_CRASH
 
     def _land(self):
-        if self.track.kind_at(self.a) == LAVA:
+        kd = self.track.kind_at(self.a)
+        if kd == LAVA:
             self._crash()
             return
         s = self.track.wide_slope(self.a)      # under both wheels
@@ -387,7 +424,8 @@ class Truck:
         # speed along the ground after landing
         sr = s * D2R
         v = self.vt * math.cos(sr) + self.vr * math.sin(sr)
-        if grade == LAND_CRASH:
+        # (cracked ground breaks under a fast landing, like under fast wheels)
+        if grade == LAND_CRASH or (kd == CRACK and abs(v) > CRACK_V):
             self._crash()
             return
         if grade == LAND_PERFECT:
