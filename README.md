@@ -34,6 +34,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11g | Pong: smaller paddles, level picked on its start screen, a CPU that misreads fast balls and rushes late (levels tuned on recorded games: Easy ~4 %, Normal ~5 %, Hard ~3 % CPU misses), 60 fps with cheap paddle drawing (`App.fps`) | ✅ tested on hardware |
 | 11h | Snake: 60 fps (smooth at speed), wall drawn along the real edge of the playable cells, bonus timer pauses with the game, spin guard (a quick third same-way turn can't curl it into itself), gentler start (5 moves/s) | ✅ tested on hardware |
 | 11i | Core Defender tuned on recorded play: a life won back on each level cleared (up to 3), faster paddle (16° per knob click) | ✅ tested on hardware |
+| 11j | Tools odds verified (on the Pico and in a new sim test: dice 1-4, coin, pick); fix: Pick 1-2 always repeated the previous result | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features

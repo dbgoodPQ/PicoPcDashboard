@@ -266,7 +266,10 @@ class PickTool(App):
         if self.step is None or time.ticks_diff(_now(), self._next_at) < 0:
             return
         new = random.randint(1, self.n)
-        if self.n > 1:
+        # the shuffle never shows the same number twice in a row; the last
+        # step (the result) draws freely, so every result is 1 in N (with
+        # N = 2 the shuffle alone would always land on the previous result)
+        if self.step < PICK_STEPS - 1:
             while new == self.value:
                 new = random.randint(1, self.n)
         self.value = new
