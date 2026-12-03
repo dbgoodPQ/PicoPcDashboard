@@ -1,6 +1,7 @@
 """Root menu: apps arranged around the ring, rotate to pick, click to open.
-Timers running in the background (Pomodoro, Timer, Stopwatch) are shown on
-a small line in the centre, cycling every 2 s when several are active.
+Timers running in the background (Pomodoro, Timer, Stopwatch, in the Time
+sub menu) are shown on a small line in the centre of every menu, cycling
+every 2 s when several are active.
 """
 
 import gc

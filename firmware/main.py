@@ -45,6 +45,7 @@ def build():
     PomodoroApp = _load("apps.pomodoro", "PomodoroApp")
     StopwatchApp = _load("apps.stopwatch", "StopwatchApp")
     CountdownApp = _load("apps.countdown", "CountdownApp")
+    TimersApp = _load("apps.timers", "TimersApp")
     LazyApp = _load("core.lazy", "LazyApp")
     from core import ui, icons
 
@@ -75,9 +76,7 @@ def build():
     items = [
         stats,
         GamesApp(ctx),
-        pomodoro,
-        stopwatch,
-        countdown,
+        TimersApp(ctx, [pomodoro, stopwatch, countdown]),
         LazyApp(ctx, "apps.tools", "ToolsApp", "Tools", ui.PURPLE,
                 icons.wrench),
         LazyApp(ctx, "apps.settings_app", "SettingsApp", "Settings", ui.GREY,

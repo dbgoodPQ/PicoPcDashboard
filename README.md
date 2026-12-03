@@ -35,6 +35,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11h | Snake: 60 fps (smooth at speed), wall drawn along the real edge of the playable cells, bonus timer pauses with the game, spin guard (a quick third same-way turn can't curl it into itself), gentler start (5 moves/s) | ✅ tested on hardware |
 | 11i | Core Defender tuned on recorded play: a life won back on each level cleared (up to 3), faster paddle (16° per knob click) | ✅ tested on hardware |
 | 11j | Tools odds verified (on the Pico and in a new sim test: dice 1-4, coin, pick); fix: Pick 1-2 always repeated the previous result | ✅ tested on hardware |
+| 11k | Time sub menu: Pomodoro, Stopwatch and Timer grouped under a new clock icon (main menu: PC Stats, Games, Time, Tools, Settings) | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -45,9 +46,7 @@ Main menu (ring of icons, turn to pick, click to open):
 |---|---|
 | PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery, Claude plan usage (greyed out without the PC agent) |
 | Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad (best scores / times saved) |
-| Pomodoro | focus / break timer that runs in the background |
-| Stopwatch | start / pause / reset, keeps running in the background |
-| Timer | countdown (set minutes, then seconds), alert at zero from any screen |
+| Time | sub menu: Pomodoro (focus / break timer), Stopwatch (start / pause / reset), Timer (countdown: set minutes, then seconds; alert at zero from any screen); all keep running in the background |
 | Tools | sub menu: dice, coin flip, random number picker |
 | Settings | knob direction, Pomodoro lengths, reset best scores |
 
@@ -208,8 +207,9 @@ firmware/
   config.py          pins + defaults
   drivers/           gc9a01.py (display), encoder.py
   core/              app framework, ui helpers, serial link, settings, icons
-  apps/              menu, stats, settings, pomodoro, stopwatch, countdown,
-                     games (pong, snake, defender), tools (dice, coin, pick)
+  apps/              menu, stats, settings, timers (pomodoro, stopwatch,
+                     countdown), games (pong, snake, defender), tools (dice,
+                     coin, pick)
   apps/offroad/      Orbit OffRoad: game.py (screens, drawing), physics.py
                      (truck + tuning values), tracks.py (planets, layouts),
                      ai.py (ghost drivers)

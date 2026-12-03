@@ -79,6 +79,15 @@ def stopwatch(fb, x, y, c, bg=0):
     fb.line(x + 8, y - 7, x + 10, y - 9, c)  # side button
 
 
+def clock(fb, x, y, c, bg=0):
+    """Draw the clock icon (Time): a solid face, hands and marks cut out."""
+    fb.ellipse(x, y, 11, 11, c, True)
+    fb.fill_rect(x - 1, y - 8, 2, 9, bg)      # minute hand (to 12)
+    fb.fill_rect(x - 1, y - 1, 6, 2, bg)      # hour hand (to 3)
+    for dx, dy in ((0, -10), (9, 0), (0, 9), (-10, 0)):
+        fb.fill_rect(x + dx, y + dy, 1 + (dx != 0), 1 + (dy != 0), bg)
+
+
 def hourglass(fb, x, y, c, bg=0):
     """Draw the hourglass icon."""
     fb.hline(x - 8, y - 10, 17, c)

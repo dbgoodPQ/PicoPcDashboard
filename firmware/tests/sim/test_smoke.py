@@ -175,14 +175,42 @@ check([stats.fmt_left(s) for s in secs]
       "reset times read well")
 ev(LONG)
 
+print("time sub menu")
+check([i.name for i in menu.items] ==
+      ["PC Stats", "Games", "Time", "Tools", "Settings"],
+      "main menu: PC Stats, Games, Time, Tools, Settings")
+open_item("Time")
+time_menu = apps.top
+check([i.name for i in time_menu.items] == ["Pomodoro", "Stopwatch", "Timer"],
+      "Time holds Pomodoro, Stopwatch, Timer")
+for name in ("Pomodoro", "Stopwatch", "Timer"):
+    open_item(name)
+    frames(10)
+    ev(LONG)
+    check(apps.top is time_menu, name + ": long press back to Time")
+
 print("menu timer line")
 ctx.countdown.start()
 ctx.stopwatch.start()
 frames(5)
+line = time_menu._timer_line()
+check(line is not None, "running timers shown in the Time menu: %r"
+      % (line[0],))
+ev(LONG)
+check(apps.top is menu, "long press: Time -> main menu")
 line = menu._timer_line()
-check(line is not None, "running timers shown in the menu: %r" % (line[0],))
+check(line is not None, "running timers shown in the main menu: %r"
+      % (line[0],))
 ctx.countdown.reset()
 ctx.stopwatch.reset()
+
+print("timer alert from the main menu")
+ctx.countdown.total_s = 1
+ctx.countdown.start()
+frames(40)
+check(apps.top.name == "Timer", "the Timer alert pops up over the menu")
+ev(LONG)
+check(apps.top is menu, "long press after the alert: back to the menu")
 
 print("glyph cache")
 for i in range(3000):
