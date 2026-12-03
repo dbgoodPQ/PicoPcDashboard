@@ -11,6 +11,7 @@ class App:
     name = "App"
     color = ui.WHITE
     icon = None  # function(fb, x, y, color) from core.icons
+    fps = None   # frames per second while on top (None = config.FPS)
 
     def __init__(self, ctx):
         self.ctx = ctx

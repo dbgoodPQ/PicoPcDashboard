@@ -58,7 +58,18 @@ check("apps.pong" not in sys.modules, "Pong not loaded before it is opened")
 open_item("Pong")
 check("apps.pong" in sys.modules, "Pong loaded when opened")
 pong = apps.top
+ctx.settings.set("pong_level", 1)
+ev(ROTATE, 1)
+ev(ROTATE, 1)
+check(ctx.settings.get("pong_level") == 2 and pong.state == 0,
+      "start screen: the knob picks the level (stops at Hard)")
+ev(ROTATE, -1)
+check(ctx.settings.get("pong_level") == 1, "...and back to Normal")
+paddle = pong.player
 ev(CLICK)
+ev(ROTATE, 1)
+check(pong.state == 1 and pong.player != paddle,   # 1 = PLAY
+      "click starts; in a game the knob moves the paddle")
 frames(30)
 ev(LONG)                                      # pause, back to the Games ring
 check(apps.top.name == "Games", "long press returns to the Games ring")
@@ -101,6 +112,8 @@ ctx.settings.set("snake_best", 12)
 open_item("Settings")
 sett = apps.top
 from apps.settings_app import ITEMS          # noqa: E402
+check(all(it[1] != "pong_level" for it in ITEMS),
+      "Pong level is chosen in the game, not in Settings")
 sett.sel = len(ITEMS) - 1
 frames()
 ev(CLICK)

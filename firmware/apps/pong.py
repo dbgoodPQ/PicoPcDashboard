@@ -5,8 +5,9 @@ the cyan paddle, the CPU defends the top half with the red one. If the ball
 reaches the ring in your half and your paddle isn't there, the CPU scores.
 Where the ball hits your paddle decides where it lands on the CPU's side.
 
-Rotate = move paddle, click = start / pause / resume / play again,
-long press = back to menu (game pauses).
+Before a game, rotate = pick the level (saved), click = start. In a game,
+rotate = move paddle, click = pause / resume; after it, click = back to the
+start screen. Long press = back to menu (game pauses).
 
 Rendering uses partial updates: only the rectangles that changed (ball,
 paddles) are pushed to the display each frame.
@@ -14,6 +15,7 @@ paddles) are pushed to the display each frame.
 
 import math
 import random
+from array import array
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
@@ -28,19 +30,42 @@ R_PAD_IN = R_PAD_OUT - PAD_THICK
 BALL_R = 4
 R_HIT = R_PAD_IN - BALL_R      # ball centre radius where it meets a paddle
 R_GONE = 130                   # ball fully off-screen
-PAD_HW = 20                    # paddle half width (degrees)
+PAD_HW = 15                    # paddle half width (degrees)
 PAD_STEP = 9                   # degrees per encoder click
 WIN_SCORE = 5
 
-BALL_START = 110.0             # px/s
-BALL_MAX = 270.0
 BALL_GAIN = 1.07               # speed-up per hit
 AIM_SPREAD = 70                # max deviation of the landing point (degrees)
 
-# (paddle speed deg/s, aim error deg, reaction ms)
-# The paddle covers +-22 deg, so an aim error above that can miss outright.
-LEVELS = ((80, 34, 280), (120, 26, 170), (200, 16, 90))
+# (CPU paddle speed deg/s, CPU misjudge deg at top speed, CPU reaction ms,
+#  ball start speed px/s, ball top speed px/s, CPU anticipation 0..1)
+# The CPU first heads for a misjudged spot (off by up to the misjudge,
+# scaled by ball speed / top speed: fast balls are misread more),
+# sees the real one READ_S before the ball arrives and rushes there; it
+# misses when that rush is too far for its paddle speed.
+# Anticipation: while the player is about to hit, the CPU waits this far
+# toward the side opposite them instead of at the top of the ring, so a
+# short shot from the end of the player's half can't beat it every time.
+# Tuned on recorded games (tests/sim/test_pong.py): the CPU misses ~4 %
+# of its shots on Easy, ~5 % on Normal (an even match) and ~3 % on Hard.
+LEVELS = ((120, 62, 220, 100, 240, 0.5), (130, 84, 150, 130, 320, 0.5),
+          (200, 95, 90, 140, 340, 0.5))
+READ_S = 0.3          # s before the ball arrives: the CPU sees the real spot
 LEVEL_NAMES = ("Easy", "Normal", "Hard")
+LEVEL_C = (ui.GREEN, ui.YELLOW, ui.RED)
+
+# Ring points for every whole degree, outer and inner edge of the paddles:
+# a paddle is one polygon from this table (no trig while playing).
+_RX_OUT = array("h", (int(CX + R_PAD_OUT * math.cos(a * _D2R) + 0.5)
+                      for a in range(360)))
+_RY_OUT = array("h", (int(CY + R_PAD_OUT * math.sin(a * _D2R) + 0.5)
+                      for a in range(360)))
+_RX_IN = array("h", (int(CX + R_PAD_IN * math.cos(a * _D2R) + 0.5)
+                     for a in range(360)))
+_RY_IN = array("h", (int(CY + R_PAD_IN * math.sin(a * _D2R) + 0.5)
+                     for a in range(360)))
+_PAD_STEPS = tuple(range(-PAD_HW, PAD_HW + 1, 3))
+_pad_poly = array("h", [0] * (4 * len(_PAD_STEPS)))
 
 PLAYER_C = ui.CYAN
 CPU_C = ui.RED
@@ -58,10 +83,12 @@ class PongApp(App):
     name = "Pong"
     color = ui.GREEN
     icon = staticmethod(icons.pong)
+    fps = 60        # at 30 a fast ball jumps more than its size: looks double
 
     def __init__(self, ctx):
         super().__init__(ctx)
         self._prev = {}
+        self._level_moved = False   # level changed since the last save
         self._new_game()
 
     # ---------- game state ----------
@@ -74,17 +101,22 @@ class PongApp(App):
         self._reset_ball()
         self.ai_target = 270.0
         self.ai_wait = 0
+        self.ai_flight = 0          # s: the ball's flight to the CPU
+        self.ai_err = 0.0           # deg: how far off its first guess is
         self._full = True
 
     def _reset_ball(self):
         self.bx = self.by = 0.0
         self.vx = self.vy = 0.0
-        self.speed = BALL_START
+        self.speed = self._level()[3]
         self.missed = False
         self.loser = YOU
 
+    def _level_i(self):
+        return _clamp(int(self.ctx.settings.get("pong_level")), 0, 2)
+
     def _level(self):
-        return LEVELS[_clamp(int(self.ctx.settings.get("pong_level")), 0, 2)]
+        return LEVELS[self._level_i()]
 
     def _serve(self):
         self._reset_ball()
@@ -107,9 +139,27 @@ class PongApp(App):
     # ---------- CPU player ----------
     def _ai_plan(self):
         self.ai_wait = self._level()[2]
-        self.ai_target = 270.0
+        self.ai_flight = 0
+        if self.vy > 0:               # serve to the player: wait at home
+            self.ai_target = self._home()
+
+    def _home(self):
+        """Where the CPU waits while the ball goes to the player: the top
+        of the ring, moved toward the side opposite where the player will
+        hit from (by the level's anticipation)."""
+        ex = self._predict_exit()
+        if ex is None or ex >= 180:
+            return 270.0
+        t = 270 + self._level()[5] * (90 - ex)
+        return _clamp(t, 180 + PAD_HW, 360 - PAD_HW)
 
     def _predict_exit(self):
+        e = self._exit()
+        return None if e is None else e[0]
+
+    def _exit(self):
+        """(angle where the ball will reach the ring, seconds until then),
+        or None."""
         a = self.vx * self.vx + self.vy * self.vy
         if a == 0:
             return None
@@ -121,15 +171,32 @@ class PongApp(App):
         t = (-b + math.sqrt(disc)) / a
         ex = self.bx + self.vx * t
         ey = self.by + self.vy * t
-        return (math.atan2(ey, ex) / _D2R) % 360
+        return (math.atan2(ey, ex) / _D2R) % 360, t
 
     def _ai_compute(self):
-        err = self._level()[1]
-        ex = self._predict_exit()
-        if ex is not None and ex >= 180:
-            t = ex + (random.random() * 2 - 1) * err
-        else:
-            t = 270.0  # ball heading to the player: go home
+        """After its reaction time the CPU reads the ball: it misjudges
+        where it will arrive by up to the level's error, and only sees the
+        real spot READ_S before the ball gets there (see _ai_track). It also
+        picks which part of its paddle to hit with, which decides where
+        its return goes."""
+        e = self._exit()
+        if e is None or e[0] < 180:
+            self.ai_flight = 0
+            self.ai_target = self._home()   # ball heading to the player
+            return
+        self.ai_exit, self.ai_flight = e
+        self.ai_left = self.ai_flight
+        # (a faster ball is harder to read: misjudged more)
+        lvl = self._level()
+        self.ai_err = ((random.random() * 2 - 1) * lvl[1] *
+                       self.speed / lvl[4])
+        self.ai_hit = (random.random() * 2 - 1) * PAD_HW * 0.8
+        self._ai_track()
+
+    def _ai_track(self):
+        # it heads for its misjudged spot and sees the real one late
+        f = 1 if self.ai_left > READ_S else 0
+        t = self.ai_exit + self.ai_hit + self.ai_err * f
         self.ai_target = _clamp(t, 180 + PAD_HW, 360 - PAD_HW)
 
     # ---------- input ----------
@@ -142,11 +209,20 @@ class PongApp(App):
         if evt == LONG:
             self.ctx.apps.pop()
         elif evt == ROTATE:
-            if self.state != PAUSED and self.state != OVER:
+            if self.state == READY:          # the knob picks the level
+                lv = _clamp(self._level_i() + val, 0, 2)
+                if lv != self._level_i():
+                    self.ctx.settings.set("pong_level", lv)
+                    self._level_moved = True
+                    self._full = True
+            elif self.state != PAUSED and self.state != OVER:
                 self.player = _clamp(self.player + val * PAD_STEP,
                                      PAD_HW, 180 - PAD_HW)
         elif evt == CLICK:
             if self.state == READY:
+                if self._level_moved:        # one flash write per game
+                    self._level_moved = False
+                    self.ctx.settings.save()
                 self._serve()
             elif self.state == PLAY:
                 self.state = PAUSED
@@ -180,6 +256,9 @@ class PongApp(App):
             self.ai_wait -= dt
             if self.ai_wait <= 0:
                 self._ai_compute()
+        elif self.ai_flight > 0:
+            self.ai_left = max(0.0, self.ai_left - s)
+            self._ai_track()
         step = self._level()[0] * s
         d = _diff(self.ai_target, self.cpu)
         if abs(d) <= step:
@@ -206,7 +285,8 @@ class PongApp(App):
         mine = ang < 180  # bottom half = player
         pad = self.player if mine else self.cpu
         d = _diff(ang, pad)
-        if abs(d) > PAD_HW + 2:
+        hit = abs(d) <= PAD_HW + 2
+        if not hit:
             self.missed = True
             self.loser = YOU if mine else CPU
             return
@@ -216,7 +296,7 @@ class PongApp(App):
         # chord from angle `ang` landing at `land` leaves at ang+180+delta
         delta = _clamp(_diff(land, ang + 180) / 2, -70, 70)
         direction = (ang + 180 + delta) * _D2R
-        self.speed = min(BALL_MAX, self.speed * BALL_GAIN)
+        self.speed = min(self._level()[4], self.speed * BALL_GAIN)
         self.vx = math.cos(direction) * self.speed
         self.vy = math.sin(direction) * self.speed
         k = (R_HIT - 0.5) / math.sqrt(r2)
@@ -226,7 +306,8 @@ class PongApp(App):
             self._ai_plan()
         else:
             self.ai_wait = 0
-            self.ai_target = 270.0
+            self.ai_flight = 0
+            self.ai_target = self._home()
 
     # ---------- drawing ----------
     def _ball_visible(self):
@@ -234,10 +315,8 @@ class PongApp(App):
 
     def _objects(self):
         objs = {
-            "you": ui.arc_bbox(CX, CY, R_PAD_OUT, PAD_THICK,
-                               self.player - PAD_HW, self.player + PAD_HW),
-            "cpu": ui.arc_bbox(CX, CY, R_PAD_OUT, PAD_THICK,
-                               self.cpu - PAD_HW, self.cpu + PAD_HW),
+            "you": self._pad_rect(self.player),
+            "cpu": self._pad_rect(self.cpu),
         }
         if self._ball_visible():
             x = int(CX + self.bx)
@@ -255,11 +334,30 @@ class PongApp(App):
         ui.text(fb, "%d" % self.score[CPU], CX, CY - 40, CPU_DIM, 4)
         ui.text(fb, "%d" % self.score[YOU], CX, CY + 40, PLAYER_DIM, 4)
 
+    @staticmethod
+    def _pad_rect(a):
+        a = int(a + 0.5)        # (paddles are drawn at whole degrees)
+        return ui.arc_bbox(CX, CY, R_PAD_OUT, PAD_THICK, a - PAD_HW,
+                           a + PAD_HW)
+
+    @staticmethod
+    def _draw_pad(fb, a, color):
+        """A paddle centred on ring angle a, as one polygon."""
+        a = int(a + 0.5)
+        q = _pad_poly
+        n = len(_PAD_STEPS)
+        for i in range(n):
+            o = (a + _PAD_STEPS[i]) % 360       # outer edge, forward
+            q[2 * i] = _RX_OUT[o]
+            q[2 * i + 1] = _RY_OUT[o]
+            k = (a + _PAD_STEPS[n - 1 - i]) % 360   # inner edge, back
+            q[2 * (n + i)] = _RX_IN[k]
+            q[2 * (n + i) + 1] = _RY_IN[k]
+        fb.poly(0, 0, q, color, True)
+
     def _draw_objects(self, fb):
-        ui.arc(fb, CX, CY, R_PAD_OUT, PAD_THICK,
-               self.cpu - PAD_HW, self.cpu + PAD_HW, CPU_C)
-        ui.arc(fb, CX, CY, R_PAD_OUT, PAD_THICK,
-               self.player - PAD_HW, self.player + PAD_HW, PLAYER_C)
+        self._draw_pad(fb, self.cpu, CPU_C)
+        self._draw_pad(fb, self.player, PLAYER_C)
         if self._ball_visible():
             fb.ellipse(int(CX + self.bx), int(CY + self.by),
                        BALL_R, BALL_R, ui.WHITE, True)
@@ -270,10 +368,16 @@ class PongApp(App):
     def _draw_overlay(self, fb):
         st = self.state
         if st == READY:
-            self._band(fb, 30)
-            ui.text(fb, "click to start", CX, CY - 6, ui.WHITE)
-            ui.text(fb, LEVEL_NAMES[self.ctx.settings.get("pong_level")],
-                    CX, CY + 7, ui.GREY)
+            self._band(fb, 40)
+            ui.text(fb, "click to start", CX, CY - 10, ui.WHITE)
+            lv = self._level_i()
+            name = LEVEL_NAMES[lv].upper()
+            ui.text(fb, name, CX, CY + 8, LEVEL_C[lv], 2)
+            w = len(name) * 8 + 12           # arrows where it can still go
+            if lv > 0:
+                ui.text(fb, "<", CX - w, CY + 8, ui.GREY, 2)
+            if lv < 2:
+                ui.text(fb, ">", CX + w, CY + 8, ui.GREY, 2)
         elif st == PAUSED:
             self._band(fb, 22)
             ui.text(fb, "PAUSED", CX, CY, ui.WHITE, 2)

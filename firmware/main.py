@@ -91,12 +91,12 @@ GC_MIN_SPARE_MS = 12   # collect garbage when this much frame time is left
 
 
 def run():
-    """The main loop: input, background timers, update and draw at ~30 fps."""
+    """The main loop: input, background timers, update and draw at ~30 fps
+    (or the top app's own fps)."""
     from core import ui
     ctx = build()
     gc.collect()
     print("pico-dash ready, free mem", gc.mem_free())
-    frame_ms = 1000 // config.FPS
     perf = getattr(config, "DEBUG_PERF", False)
     p_n = p_sum = p_max = 0
     p_t = time.ticks_ms()
@@ -115,6 +115,7 @@ def run():
             gc.collect()
 
         busy = time.ticks_diff(time.ticks_ms(), now)
+        frame_ms = 1000 // (ctx.apps.top.fps or config.FPS)
         if perf:
             p_n += 1
             p_sum += busy

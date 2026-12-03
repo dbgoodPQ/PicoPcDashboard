@@ -31,6 +31,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11d | Code style: the firmware follows PEP 8 (79-column lines, lowercase module aliases, one statement per line, docstrings), checked with flake8 + pep8-naming | ✅ tested on hardware |
 | 11e | New menu icons: a solid cog for Settings, a wrench for Tools, a tomato for Pomodoro | ✅ tested on hardware |
 | 11f | PC Stats: Claude plan usage page (5-hour + weekly rings with reset times, from a Claude Code status line script) | ✅ tested on hardware |
+| 11g | Pong: smaller paddles, level picked on its start screen, a CPU that misreads fast balls and rushes late (levels tuned on recorded games: Easy ~4 %, Normal ~5 %, Hard ~3 % CPU misses), 60 fps with cheap paddle drawing (`App.fps`) | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -40,12 +41,12 @@ Main menu (ring of icons, turn to pick, click to open):
 | Item | What it does |
 |---|---|
 | PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery, Claude plan usage (greyed out without the PC agent) |
-| Games | sub menu: Pong vs CPU, Ring Snake, Core Defender, Orbit OffRoad (best scores / times saved) |
+| Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad (best scores / times saved) |
 | Pomodoro | focus / break timer that runs in the background |
 | Stopwatch | start / pause / reset, keeps running in the background |
 | Timer | countdown (set minutes, then seconds), alert at zero from any screen |
 | Tools | sub menu: dice, coin flip, random number picker |
-| Settings | knob direction, Pong level, Pomodoro lengths, reset best scores |
+| Settings | knob direction, Pomodoro lengths, reset best scores |
 
 Timers running in the background are shown in the centre of the menu.
 
