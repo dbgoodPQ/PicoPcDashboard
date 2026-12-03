@@ -31,6 +31,9 @@ PROTOCOL_VERSION = 1
 APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
                        "PicoPcDashboard")
 LOG_FILE = os.path.join(APP_DIR, "agent.log")
+# written by claude_statusline.py (Claude Code's status line)
+CLAUDE_USAGE_FILE = os.path.join(os.path.expanduser("~"), ".claude",
+                                 "picodash-usage.json")
 MUTEX_NAME = "Local\\PicoPcDashboardAgent"
 
 log = logging.getLogger("agent")
@@ -130,6 +133,30 @@ class PerfCounters:
         return out
 
 
+def claude_usage(path=CLAUDE_USAGE_FILE, now=None):
+    """Claude plan usage for the Pico: cl5 / cl7 = % of the 5-hour / 7-day
+    limit used (whole %, rounded like the status line), cl5r / cl7r = seconds until that window resets (-1 once it
+    has: the window starts over, so its usage is 0). Empty without data."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    now = time.time() if now is None else now
+    out = {}
+    for key, short in (("five_hour", "cl5"), ("seven_day", "cl7")):
+        w = data.get(key) if isinstance(data, dict) else None
+        try:
+            pct, left = float(w["used_percentage"]), w["resets_at"] - now
+        except (TypeError, KeyError, ValueError):
+            pct, left = 0.0, -1
+        if left <= 0:
+            pct, left = 0.0, -1
+        out[short] = round(pct)
+        out[short + "r"] = int(left)
+    return out
+
+
 class Collector:
     def __init__(self):
         psutil.cpu_percent(interval=None)  # prime: first call always returns 0
@@ -192,6 +219,7 @@ class Collector:
         if bat is not None:
             msg["bat"] = round(bat.percent)
             msg["plug"] = bool(bat.power_plugged)
+        msg.update(claude_usage())
         return msg
 
 

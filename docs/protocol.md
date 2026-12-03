@@ -25,6 +25,11 @@ Sent by `host/agent.py` once a second by default.
 | `net_rx`, `net_tx` | int | network download / upload, KB/s, all adapters |
 | `bat` | int | battery % |
 | `plug` | bool | on AC power |
+| `cl5`, `cl7` | int | Claude plan usage: % of the 5-hour / 7-day limit used (0 once the window has reset) |
+| `cl5r`, `cl7r` | int | seconds until that window resets, -1 = unknown / already reset |
+
+The `cl*` keys come from `host/claude_statusline.py` (Claude Code's status
+line), only when its file exists.
 
 Optional keys (`gpu` and after) are left out when the PC can't provide them;
 the Pico then hides the matching Stats page.

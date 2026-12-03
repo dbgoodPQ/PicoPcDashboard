@@ -134,6 +134,34 @@ for _ in range(8):
 check(disp.full >= full0 + 7, "page change redraws in full")
 ev(LONG)
 
+print("stats: Claude usage page")
+import apps.stats as stats                    # noqa: E402
+ctx.link.data.pop("cl5", None)
+open_item("PC Stats")
+st = apps.top
+check("claude" not in st._pages(), "no usage data: no Claude page")
+ctx.link.bump(cl5=24, cl5r=2 * 3600 + 14 * 60, cl7=91, cl7r=-1)
+frames(5)
+check(st._pages()[:2] == ["ovr", "claude"],
+      "usage data: Claude page second, after the overview")
+for _ in range(10):                     # (Stats remembers its last page)
+    if st.page_id == "claude":
+        break
+    ev(ROTATE, 1)
+    frames(2)
+frames(40)
+texts = {k: v[0] for k, v in st._texts.items()}
+check(st.page_id == "claude" and texts.get("v5") == "24%" and
+      texts.get("r5") == "in 2h14" and texts.get("v7") == "91%" and
+      texts.get("r7") == "",
+      "5-hour and weekly %% with reset times: %s" % sorted(texts.items()))
+check(st._gauges[102][1] == ui.RED, "over 90 %: the weekly ring is red")
+secs = (-1, 30, 59 * 60, 3600, 3 * 86400 + 4 * 3600)
+check([stats.fmt_left(s) for s in secs]
+      == ["", "in 1m", "in 59m", "in 1h00", "in 3d 4h"],
+      "reset times read well")
+ev(LONG)
+
 print("menu timer line")
 ctx.countdown.start()
 ctx.stopwatch.start()

@@ -16,6 +16,7 @@ GRAPH_W, GRAPH_H = 140, 52
 # page id -> link key that must be present for the page to be shown
 PAGE_NEEDS = (
     ("ovr", None),
+    ("claude", "cl5"),
     ("cpu", None),
     ("ram", None),
     ("gpu", "gpu"),
@@ -26,6 +27,20 @@ PAGE_NEEDS = (
 
 DISK_R, DISK_W = ui.GREEN, ui.ORANGE
 NET_RX, NET_TX = ui.CYAN, ui.YELLOW
+CLAUDE_C = ui.rgb(217, 119, 87)   # Claude's terracotta
+
+
+def fmt_left(s):
+    """Time until a usage window resets: "in 45m", "in 2h14", "in 3d 4h"
+    ("" when unknown)."""
+    if s is None or s < 0:
+        return ""
+    m = (int(s) + 59) // 60
+    if m < 60:
+        return "in %dm" % m
+    if m < 24 * 60:
+        return "in %dh%02d" % (m // 60, m % 60)
+    return "in %dd %dh" % (m // 1440, m % 1440 // 60)
 
 
 def fmt_rate(kbs):
@@ -39,8 +54,8 @@ def fmt_rate(kbs):
 
 
 class StatsApp(App):
-    """PC stats pages (CPU, RAM, GPU, disk, network, battery) from the agent.
-    """
+    """PC stats pages (CPU, RAM, GPU, disk, network, battery, Claude plan
+    usage) from the agent."""
 
     name = "PC Stats"
     color = ui.CYAN
@@ -53,6 +68,8 @@ class StatsApp(App):
         self.ram = 0.0
         self.gpu = 0.0
         self.bat = 0.0
+        self.cl5 = 0.0              # Claude: % of the 5-hour limit used
+        self.cl7 = 0.0              # ...and of the weekly one
         self._last_rx = 0
         self.hist = {k: [0] * HIST_LEN
                      for k in ("disk_r", "disk_w", "net_rx", "net_tx")}
@@ -100,6 +117,8 @@ class StatsApp(App):
         self.ram += (float(link.get("ram", 0)) - self.ram) * k
         self.gpu += (float(link.get("gpu", 0)) - self.gpu) * k
         self.bat += (float(link.get("bat", 0)) - self.bat) * k
+        self.cl5 += (float(link.get("cl5", 0)) - self.cl5) * k
+        self.cl7 += (float(link.get("cl7", 0)) - self.cl7) * k
 
     # ---------- drawing ----------
     # The page is drawn in full only when it changes (page, available pages).
@@ -187,6 +206,8 @@ class StatsApp(App):
                           "U", "net_tx", NET_TX, 64)
         elif p == "bat":
             self._draw_battery(fb)
+        elif p == "claude":
+            self._draw_claude(fb)
         self._draw_pomodoro()
 
     def _draw_pomodoro(self):
@@ -214,6 +235,21 @@ class StatsApp(App):
         t("rl", "RAM", ui.CX, ui.CY + 2, ui.PURPLE)
         t("rv", "%d%%" % round(self.ram), ui.CX, ui.CY + 22, ui.WHITE, 3)
         t("gv", "GPU %d%%" % round(self.gpu), ui.CX, ui.CY + 50, ui.GREEN)
+
+    def _draw_claude(self, fb):
+        """Claude plan usage: outer ring = 5-hour window, inner = week."""
+        link = self.ctx.link
+        t = self._txt
+        self._gauge(118, 12, self.cl5, ui.level_color(self.cl5, CLAUDE_C))
+        self._gauge(102, 12, self.cl7, ui.level_color(self.cl7, ui.YELLOW))
+        t("t", "CLAUDE", ui.CX, ui.CY - 62, CLAUDE_C)
+        t("l5", "5-HOUR", ui.CX, ui.CY - 46, CLAUDE_C)
+        # (the % as sent, as in Claude Code's status line; the rings ease)
+        t("v5", "%d%%" % link.get("cl5", 0), ui.CX, ui.CY - 28, ui.WHITE, 3)
+        t("r5", fmt_left(link.get("cl5r", -1)), ui.CX, ui.CY - 8, ui.GREY)
+        t("l7", "WEEK", ui.CX, ui.CY + 12, ui.YELLOW)
+        t("v7", "%d%%" % link.get("cl7", 0), ui.CX, ui.CY + 30, ui.WHITE, 3)
+        t("r7", fmt_left(link.get("cl7r", -1)), ui.CX, ui.CY + 50, ui.GREY)
 
     def _draw_single(self, fb, label, value, color, sub, level=None):
         c = level if level is not None else ui.level_color(value, color)

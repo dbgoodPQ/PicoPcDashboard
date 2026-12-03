@@ -30,6 +30,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11c | Orbit OffRoad: race against 3 ghost trucks (same physics, no collisions, mistakes; 3 laps, staggered grid, places instead of medals, a win unlocks the next planet and difficulty), faster drawing | ✅ tested on hardware |
 | 11d | Code style: the firmware follows PEP 8 (79-column lines, lowercase module aliases, one statement per line, docstrings), checked with flake8 + pep8-naming | ✅ tested on hardware |
 | 11e | New menu icons: a solid cog for Settings, a wrench for Tools, a tomato for Pomodoro | ✅ tested on hardware |
+| 11f | PC Stats: Claude plan usage page (5-hour + weekly rings with reset times, from a Claude Code status line script) | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -38,7 +39,7 @@ Main menu (ring of icons, turn to pick, click to open):
 
 | Item | What it does |
 |---|---|
-| PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery (greyed out without the PC agent) |
+| PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery, Claude plan usage (greyed out without the PC agent) |
 | Games | sub menu: Pong vs CPU, Ring Snake, Core Defender, Orbit OffRoad (best scores / times saved) |
 | Pomodoro | focus / break timer that runs in the background |
 | Stopwatch | start / pause / reset, keeps running in the background |
@@ -163,6 +164,25 @@ python host\agent.py        # -v to see the data, --port COMx to force a port
 
 > Only one program can use the Pico's COM port at a time. Stop the agent (Ctrl-C) before deploying or using Thonny/mpremote.
 
+### Claude usage page (optional)
+
+PC Stats can show how much of your Claude plan's limits you have used: an
+outer ring for the 5-hour window, an inner ring for the week, each with the
+time until it resets. The numbers come from Claude Code's status line (claude.ai
+Pro / Max / Ultra subscriptions only). Add to `~/.claude/settings.json`:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "python C:/path/to/PicoPcDashboard/host/claude_statusline.py"
+}
+```
+
+The script saves the limits to `~/.claude/picodash-usage.json` (the agent
+sends them to the Pico) and shows `5h 23% | week 41%` at the bottom of Claude
+Code. The numbers update after each Claude Code reply; a window whose reset
+time has passed shows 0 %. The page appears once data exists.
+
 ## 6. Autostart the agent with Windows (optional)
 
 ```powershell
@@ -193,6 +213,7 @@ firmware/
                      test_display, test_encoder, test_stats_redraw, stress
   tests/sim/         logic tests that run on the PC with plain Python
 host/agent.py        PC stats sender
+host/claude_statusline.py  Claude Code status line: saves plan usage for the agent
 docs/                wiring + protocol
 tools/deploy.ps1     compile (.mpy) and copy firmware to the Pico (-Frozen: flash a build)
 tools/build_firmware.ps1  build MicroPython with the code frozen in (Docker)
