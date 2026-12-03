@@ -32,6 +32,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11e | New menu icons: a solid cog for Settings, a wrench for Tools, a tomato for Pomodoro | ✅ tested on hardware |
 | 11f | PC Stats: Claude plan usage page (5-hour + weekly rings with reset times, from a Claude Code status line script) | ✅ tested on hardware |
 | 11g | Pong: smaller paddles, level picked on its start screen, a CPU that misreads fast balls and rushes late (levels tuned on recorded games: Easy ~4 %, Normal ~5 %, Hard ~3 % CPU misses), 60 fps with cheap paddle drawing (`App.fps`) | ✅ tested on hardware |
+| 11h | Snake: 60 fps (smooth at speed), wall drawn along the real edge of the playable cells, bonus timer pauses with the game, spin guard (a quick third same-way turn can't curl it into itself), gentler start (5 moves/s) | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features

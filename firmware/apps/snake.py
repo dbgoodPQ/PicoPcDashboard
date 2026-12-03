@@ -2,6 +2,8 @@
 
 Grid snake in a round arena. Turning the knob one click clockwise turns
 the snake right, counter-clockwise turns it left (relative to its heading).
+A quick spin can't curl the snake into itself: a third turn the same way
+on three moves in a row (always fatal once it is 5 long) is ignored.
 Eat food to grow; every 5th food spawns a blinking bonus worth 3 points
 that vanishes after a few seconds. Hitting the wall or yourself ends it.
 
@@ -9,11 +11,12 @@ Click = start / pause / resume / play again
 Long press = back to the Games ring (game pauses)
 
 Rendering uses partial updates: each move pushes only the cells that
-changed (new head, old head, old tail, food) plus the score.
+changed (new head, old head, old tail, food) plus the score. It runs at
+60 fps so every move lasts the same number of frames (smooth at speed).
+The wall is drawn along the real edge of the playable cells.
 """
 
 import random
-import time
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
@@ -24,10 +27,10 @@ CY = ui.CY
 CELL = 8
 GRID = 240 // CELL                 # 30 x 30 cells cover the screen
 ARENA_R = 100                      # every cell corner lies inside this radius
-WALL_R = 104                       # wall ring (outer radius, 2 px thick)
+WALL_W = 2                         # wall thickness (px), outside the cells
 
 START_LEN = 4
-STEP_START_MS = 166                # ~6 moves/s
+STEP_START_MS = 200                # 5 moves/s
 STEP_MIN_MS = 83                   # ~12 moves/s
 STEP_FASTER_MS = 3                 # per point scored
 BONUS_EVERY = 5
@@ -52,6 +55,28 @@ SCORE_Y = 10
 SCORE_RECT = (CX - 24, SCORE_Y - 5, 48, 10)
 
 
+def _wall_rects(ok):
+    """Wall strips, 4 bytes each (x, y, w, h): drawn only in blocked cells,
+    along every side and corner they share with a playable cell."""
+    rects = bytearray()
+    w, e = WALL_W, CELL - WALL_W
+    for y in range(GRID):
+        for x in range(GRID):
+            if ok[y * GRID + x]:
+                continue
+            px, py = x * CELL, y * CELL
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1),
+                           (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                nx, ny = x + dx, y + dy
+                if (nx < 0 or ny < 0 or nx >= GRID or ny >= GRID or
+                        not ok[ny * GRID + nx]):
+                    continue
+                rects.extend(bytes((px + (e if dx > 0 else 0),
+                                    py + (e if dy > 0 else 0),
+                                    w if dx else CELL, w if dy else CELL)))
+    return rects
+
+
 def _build_arena():
     ok = bytearray(GRID * GRID)
     r2 = ARENA_R * ARENA_R
@@ -74,10 +99,12 @@ class SnakeApp(App):
     name = "Snake"
     color = SNAKE_COLOR
     icon = staticmethod(icons.snake)
+    fps = 60        # an even number of frames per move at every speed
 
     def __init__(self, ctx):
         super().__init__(ctx)
         self.arena = _build_arena()
+        self.walls = _wall_rects(self.arena)
         self.occ = bytearray(GRID * GRID)
         self._new_game()
 
@@ -93,12 +120,13 @@ class SnakeApp(App):
             self.occ[c] = 1
         self.dir = 0
         self.turns = []
+        self._applied = [0, 0]      # turn made on each of the last 2 moves
         self.grow = 0
         self.score = 0
         self.eaten = 0
         self.food = None
         self.bonus = None
-        self.bonus_until = 0
+        self.bonus_left = 0         # ms of game time before it vanishes
         self.bonus_on = False
         self.new_best = False
         self.state = READY
@@ -163,19 +191,18 @@ class SnakeApp(App):
     def update(self, dt):
         if self.state != PLAY:
             return
-        now = time.ticks_ms()
-        if self.bonus is not None:
-            if time.ticks_diff(self.bonus_until, now) <= 0:
+        if dt > 100:
+            dt = 100
+        if self.bonus is not None:        # game time: stops while paused
+            self.bonus_left -= dt
+            if self.bonus_left <= 0:
                 self._dirty.append(self.bonus)
                 self.bonus = None
             else:
-                left = time.ticks_diff(self.bonus_until, now)
-                on = (left // BONUS_BLINK_MS) & 1 == 0
+                on = (self.bonus_left // BONUS_BLINK_MS) & 1 == 0
                 if on != self.bonus_on:
                     self.bonus_on = on
                     self._dirty.append(self.bonus)
-        if dt > 100:
-            dt = 100
         self._acc += dt
         step = self._step_ms()
         while self._acc >= step and self.state == PLAY:
@@ -183,8 +210,11 @@ class SnakeApp(App):
             self._move()
 
     def _move(self):
-        if self.turns:
-            self.dir = (self.dir + self.turns.pop(0)) % 4
+        t = self.turns.pop(0) if self.turns else 0
+        if t and t == self._applied[0] == self._applied[1]:
+            t = 0                   # spin guard: would curl into itself
+        self._applied = [self._applied[1], t]
+        self.dir = (self.dir + t) % 4
         head = self.body[-1]
         hx, hy = head % GRID, head // GRID
         nx, ny = hx + DX[self.dir], hy + DY[self.dir]
@@ -217,8 +247,7 @@ class SnakeApp(App):
             if self.eaten % BONUS_EVERY == 0 and self.bonus is None:
                 self.bonus = self._random_free()
                 if self.bonus is not None:
-                    self.bonus_until = time.ticks_add(time.ticks_ms(),
-                                                      BONUS_LIFE_MS)
+                    self.bonus_left = BONUS_LIFE_MS
                     self.bonus_on = True
                     self._dirty.append(self.bonus)
         elif nxt == self.bonus:
@@ -254,7 +283,9 @@ class SnakeApp(App):
 
     def _draw_all(self, fb):
         fb.fill(0)
-        ui.arc(fb, CX, CY, WALL_R, 2, 0, 360, WALL_C, 4)
+        r = self.walls
+        for i in range(0, len(r), 4):
+            fb.fill_rect(r[i], r[i + 1], r[i + 2], r[i + 3], WALL_C)
         for c in self.body:
             self._draw_cell(fb, c)
         if self.food is not None:
