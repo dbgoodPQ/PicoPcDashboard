@@ -28,6 +28,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11a | Orbit OffRoad: gas pedal (engine power, hills cost speed), brakes, sand / mud drag, late engine on ice, harder landings, engine heat (overheat = stall), speed / gas / heat HUD | ✅ tested on hardware |
 | 11b | Orbit OffRoad: random layouts each race (1-3 jump hills, 1-3 cracked-ground traps: a speed limit, slow down or jump), stronger low gas | ✅ tested on hardware |
 | 11c | Orbit OffRoad: race against 3 ghost trucks (same physics, no collisions, mistakes; 3 laps, staggered grid, places instead of medals, a win unlocks the next planet and difficulty), faster drawing | ✅ tested on hardware |
+| 11d | Code style: the firmware follows PEP 8 (79-column lines, lowercase module aliases, one statement per line, docstrings), checked with flake8 + pep8-naming | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -233,3 +234,5 @@ in `core/icons.py` so the menu can draw it without loading the app.
 - RAM is tight: avoid allocating in every frame, and allocate long-lived buffers once at
   start-up.
 - Run `python firmware\tests\sim\run_all.py` before deploying.
+- Follow PEP 8 (79-column lines). Check with `pip install flake8 pep8-naming`, then
+  `python -m flake8` in `firmware/` (settings in `firmware/.flake8`).
