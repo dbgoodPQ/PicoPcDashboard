@@ -2,6 +2,32 @@
 c = icon colour, bg = colour behind the icon (used for cut-outs).
 """
 
+import math
+from array import array
+
+
+def _shape(pts, deg=0, dx=0, dy=0):
+    """Polygon pts (x, y pairs) turned by deg (clockwise) and moved by
+    (dx, dy), as an array for fb.poly. Rounded the same way on both sides
+    of 0 so turned copies stay symmetric. Built once at import."""
+    a = math.radians(deg)
+    c, s = math.cos(a), math.sin(a)
+    out = array("h")
+    for px, py in pts:
+        for v in (dx + px * c - py * s, dy + px * s + py * c):
+            out.append(int(v + 0.5) if v >= 0 else -int(-v + 0.5))
+    return out
+
+
+_TOOTH = ((-2, -11), (2, -11), (2, -5), (-2, -5))
+_GEAR_TEETH = tuple(_shape(_TOOTH, k * 45) for k in range(8))
+# wrench on the diagonal: open-end head top right, ring end bottom left
+_WRENCH_HANDLE = _shape(((-2, 0), (2, 0), (2, 15), (-2, 15)), 45, 4, -4)
+_WRENCH_JAW = _shape(((-2, -8), (2, -8), (2, 0), (-2, 0)), 45, 5, -5)
+# tomato: a fan of 5 leaves, cut into the top of the fruit
+_TOMATO_LEAVES = tuple(_shape(((0, 0), (-1, -3), (0, -8), (1, -3)), d)
+                       for d in (120, 150, 180, 210, 240))
+
 
 def stats(fb, x, y, c, bg=0):
     """Draw the stats icon."""
@@ -17,22 +43,30 @@ def pong(fb, x, y, c, bg=0):
     fb.ellipse(x, y - 2, 2, 2, c, True)
 
 
-def timer(fb, x, y, c, bg=0):
-    """Draw the timer icon."""
-    fb.ellipse(x, y, 10, 10, c, False)
-    fb.ellipse(x, y, 9, 9, c, False)
-    fb.vline(x, y - 7, 8, c)
-    fb.line(x, y, x + 5, y + 3, c)
+def tomato(fb, x, y, c, bg=0):
+    """Draw the tomato icon (Pomodoro)."""
+    fb.ellipse(x, y + 2, 11, 9, c, True)
+    for leaf in _TOMATO_LEAVES:
+        fb.poly(x, y - 5, leaf, bg, True)
+    fb.fill_rect(x - 1, y - 11, 3, 5, c)      # stem
+    fb.fill_rect(x - 1, y - 11, 4, 2, c)
 
 
 def gear(fb, x, y, c, bg=0):
-    """Draw the gear icon."""
-    fb.ellipse(x, y, 7, 7, c, False)
-    fb.ellipse(x, y, 6, 6, c, False)
-    fb.ellipse(x, y, 2, 2, c, True)
-    for dx, dy in ((0, -10), (0, 10), (-10, 0), (10, 0),
-                   (-7, -7), (7, -7), (-7, 7), (7, 7)):
-        fb.fill_rect(x + dx - 1, y + dy - 1, 3, 3, c)
+    """Draw the gear icon (settings): a solid cog with 8 teeth."""
+    fb.ellipse(x, y, 7, 7, c, True)
+    for tooth in _GEAR_TEETH:
+        fb.poly(x, y, tooth, c, True)
+    fb.ellipse(x, y, 3, 3, bg, True)          # the hole
+
+
+def wrench(fb, x, y, c, bg=0):
+    """Draw the wrench icon (tools)."""
+    fb.poly(x, y, _WRENCH_HANDLE, c, True)
+    fb.ellipse(x + 5, y - 5, 6, 6, c, True)   # head
+    fb.poly(x, y, _WRENCH_JAW, bg, True)      # its open jaw
+    fb.ellipse(x - 7, y + 7, 4, 4, c, True)   # ring end
+    fb.ellipse(x - 7, y + 7, 1, 1, bg, True)
 
 
 def stopwatch(fb, x, y, c, bg=0):

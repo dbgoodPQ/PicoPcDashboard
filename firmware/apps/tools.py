@@ -306,7 +306,7 @@ class ToolsApp(MenuApp):
 
     name = "Tools"
     color = TOOLS_COLOR
-    icon = staticmethod(icons.dice)
+    icon = staticmethod(icons.wrench)
 
     def __init__(self, ctx):
         super().__init__(ctx, [DiceTool(ctx), CoinTool(ctx), PickTool(ctx)],

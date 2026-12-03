@@ -143,7 +143,7 @@ class PomodoroApp(App):
 
     name = "Pomodoro"
     color = ui.RED
-    icon = staticmethod(icons.timer)
+    icon = staticmethod(icons.tomato)
 
     def __init__(self, ctx):
         super().__init__(ctx)

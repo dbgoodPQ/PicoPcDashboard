@@ -78,7 +78,8 @@ def build():
         pomodoro,
         stopwatch,
         countdown,
-        LazyApp(ctx, "apps.tools", "ToolsApp", "Tools", ui.PURPLE, icons.dice),
+        LazyApp(ctx, "apps.tools", "ToolsApp", "Tools", ui.PURPLE,
+                icons.wrench),
         LazyApp(ctx, "apps.settings_app", "SettingsApp", "Settings", ui.GREY,
                 icons.gear),
     ]

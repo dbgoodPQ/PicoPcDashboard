@@ -29,6 +29,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11b | Orbit OffRoad: random layouts each race (1-3 jump hills, 1-3 cracked-ground traps: a speed limit, slow down or jump), stronger low gas | ✅ tested on hardware |
 | 11c | Orbit OffRoad: race against 3 ghost trucks (same physics, no collisions, mistakes; 3 laps, staggered grid, places instead of medals, a win unlocks the next planet and difficulty), faster drawing | ✅ tested on hardware |
 | 11d | Code style: the firmware follows PEP 8 (79-column lines, lowercase module aliases, one statement per line, docstrings), checked with flake8 + pep8-naming | ✅ tested on hardware |
+| 11e | New menu icons: a solid cog for Settings, a wrench for Tools, a tomato for Pomodoro | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
