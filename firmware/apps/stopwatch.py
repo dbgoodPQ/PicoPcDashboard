@@ -1,8 +1,9 @@
-# Phase 5: Stopwatch. Keeps running in the background.
-#
-# Stopped/Running: click = start / pause
-# Paused:          rotate = choose RESUME / RESET, click = do it
-# Long press = back (stopwatch keeps running)
+"""Phase 5: Stopwatch. Keeps running in the background.
+
+Stopped/Running: click = start / pause
+Paused:          rotate = choose RESUME / RESET, click = do it
+Long press = back (stopwatch keeps running)
+"""
 
 import time
 from core.app import App
@@ -21,6 +22,8 @@ CC_RECT = (CX - 28, CC_Y - 9, 56, 18)
 
 
 class Stopwatch:
+    """The stopwatch itself; keeps running while its screen is closed."""
+
     def __init__(self):
         self.reset()
 
@@ -30,6 +33,7 @@ class Stopwatch:
         self._start = 0
 
     def elapsed_ms(self):
+        """Time measured so far, ms."""
         if self.state == RUNNING:
             return self._acc + time.ticks_diff(time.ticks_ms(), self._start)
         return self._acc
@@ -43,6 +47,7 @@ class Stopwatch:
         self.state = PAUSED
 
     def active(self):
+        """Running or paused (not at zero)."""
         return self.state != IDLE
 
     def running(self):
@@ -50,6 +55,8 @@ class Stopwatch:
 
 
 class StopwatchApp(App):
+    """Stopwatch screen: click = start / pause, long click = reset."""
+
     name = "Stopwatch"
     color = COLOR
     icon = staticmethod(icons.stopwatch)
@@ -118,7 +125,8 @@ class StopwatchApp(App):
             self._draw_cc(fb, ms)
         else:
             h = secs // 3600
-            ui.text(fb, "%d:%02d:%02d" % (h, secs // 60 % 60, s), CX, CY, ui.WHITE, 3)
+            ui.text(fb, "%d:%02d:%02d" % (h, secs // 60 % 60, s), CX, CY,
+                    ui.WHITE, 3)
 
         if sw.state == IDLE:
             ui.text(fb, "click: start", CX, 176, ui.GREY)

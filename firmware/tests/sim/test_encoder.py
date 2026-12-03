@@ -1,7 +1,8 @@
-# KY-040 decoder: every detent counts exactly once, even with contact
-# bounce, and a stray bounce at rest never shifts later clicks by half a
-# step (the "click does nothing" bug).
-# Run: python firmware/tests/sim/test_encoder.py
+"""KY-040 decoder: every detent counts exactly once, even with contact
+bounce, and a stray bounce at rest never shifts later clicks by half a
+step (the "click does nothing" bug).
+Run: python firmware/tests/sim/test_encoder.py
+"""
 
 import random
 
@@ -64,5 +65,6 @@ click(-1)
 r1 = e._take_detents()
 click(1)
 r2 = e._take_detents()
-check(abs(r1) == 1 and r2 == -r1, "after a stray bounce: %d then %d" % (r1, r2))
+check(abs(r1) == 1 and r2 == -r1,
+      "after a stray bounce: %d then %d" % (r1, r2))
 print("ENCODER OK")

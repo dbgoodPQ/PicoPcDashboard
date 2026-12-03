@@ -1,4 +1,4 @@
-# Drawing helpers for the round 240x240 screen.
+"""Drawing helpers for the round 240x240 screen."""
 
 import math
 import framebuf
@@ -11,6 +11,7 @@ D2R = _D2R  # degrees -> radians
 
 
 def clamp(v, lo, hi):
+    """v limited to lo..hi."""
     return lo if v < lo else hi if v > hi else v
 
 
@@ -135,6 +136,8 @@ _quad = array("h", [0] * 8)
 
 
 def polar(cx, cy, r, deg):
+    """Screen point at radius r and angle deg (0 = right, clockwise) around
+    (cx, cy)."""
     a = deg * _D2R
     return int(cx + r * math.cos(a) + 0.5), int(cy + r * math.sin(a) + 0.5)
 
@@ -159,10 +162,14 @@ def arc(fb, cx, cy, r_out, thick, a0, a1, color, step=3, grid=None):
             b = a1
         cb = math.cos(b * _D2R)
         sb = math.sin(b * _D2R)
-        q[0] = int(cx + r_out * ca + 0.5); q[1] = int(cy + r_out * sa + 0.5)
-        q[2] = int(cx + r_out * cb + 0.5); q[3] = int(cy + r_out * sb + 0.5)
-        q[4] = int(cx + r_in * cb + 0.5);  q[5] = int(cy + r_in * sb + 0.5)
-        q[6] = int(cx + r_in * ca + 0.5);  q[7] = int(cy + r_in * sa + 0.5)
+        q[0] = int(cx + r_out * ca + 0.5)
+        q[1] = int(cy + r_out * sa + 0.5)
+        q[2] = int(cx + r_out * cb + 0.5)
+        q[3] = int(cy + r_out * sb + 0.5)
+        q[4] = int(cx + r_in * cb + 0.5)
+        q[5] = int(cy + r_in * sb + 0.5)
+        q[6] = int(cx + r_in * ca + 0.5)
+        q[7] = int(cy + r_in * sa + 0.5)
         fb.poly(0, 0, q, color, True)
         a = b
         ca, sa = cb, sb
@@ -181,8 +188,10 @@ def arc_bbox(cx, cy, r_out, thick, a0, a1):
     for a in angles:
         c = math.cos(a * _D2R)
         s = math.sin(a * _D2R)
-        xs.append(cx + r_out * c); xs.append(cx + r_in * c)
-        ys.append(cy + r_out * s); ys.append(cy + r_in * s)
+        xs.append(cx + r_out * c)
+        xs.append(cx + r_in * c)
+        ys.append(cy + r_out * s)
+        ys.append(cy + r_in * s)
     x0 = int(min(xs)) - 1
     y0 = int(min(ys)) - 1
     return (x0, y0, int(max(xs)) + 3 - x0, int(max(ys)) + 3 - y0)
@@ -202,6 +211,7 @@ def union(a, b):
 
 
 def circle(fb, x, y, r, color, fill=True):
+    """Circle of radius r at (x, y), filled by default."""
     fb.ellipse(x, y, r, r, color, fill)
 
 
@@ -231,6 +241,7 @@ def gauge(fb, r_out, thick, pct, color, track=DARK):
 
 
 def gauge_angle(pct):
+    """End angle of a gauge showing pct (0..100)."""
     return GAUGE_START + GAUGE_SWEEP * max(0.0, min(100.0, pct)) / 100
 
 
@@ -254,8 +265,9 @@ def gauge_delta(fb, r_out, thick, old_pct, new_pct, color, track=DARK):
     #    polygons can spill ~1 px past their end lines), then the value.
     # Slices are cut on the same grid as gauge(), so the result matches a
     # full redraw pixel for pixel.
-    g = max(g0 + int((min(a_old, a_new) - cap - g0) // st) * st, g0)        # floor
-    h = min(g0 - int((g0 - max(a_old, a_new) - cap) // st) * st, a_end)   # ceil
+    a0, a1 = min(a_old, a_new) - cap, max(a_old, a_new) + cap
+    g = max(g0 + int((a0 - g0) // st) * st, g0)        # floor
+    h = min(g0 - int((g0 - a1) // st) * st, a_end)     # ceil
     arc(fb, CX, CY, r_out + 1, thick + 2, g, h, BLACK, st, g0)
     lo = max(g - st, g0)
     hi = min(h + st, a_end)
@@ -285,6 +297,7 @@ def text_rect(s, cx, cy, scale=1):
 
 
 def page_dots(fb, count, index, y=222, color=WHITE, dim=GREY):
+    """Row of dots under the screen: `index` of `count` pages."""
     if count < 2:
         return
     gap = 12
@@ -297,6 +310,7 @@ def page_dots(fb, count, index, y=222, color=WHITE, dim=GREY):
 
 
 def level_color(pct, base):
+    """Colour for a load: red from 90 %, orange from 75 %, else base."""
     if pct >= 90:
         return RED
     if pct >= 75:

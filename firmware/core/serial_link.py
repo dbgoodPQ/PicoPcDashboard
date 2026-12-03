@@ -1,5 +1,6 @@
-# Non-blocking reader for JSON lines sent by the PC agent over USB serial.
-# See docs/protocol.md.
+"""Non-blocking reader for JSON lines sent by the PC agent over USB serial.
+See docs/protocol.md.
+"""
 
 import sys
 import time
@@ -8,6 +9,9 @@ import select
 
 
 class SerialLink:
+    """Reads the PC agent's JSON lines from USB serial without blocking; the
+    last values are kept in `data`."""
+
     MAX_LINE = 512
     MAX_CHARS_PER_POLL = 1024
 
@@ -24,6 +28,8 @@ class SerialLink:
         self._poll.register(sys.stdin, select.POLLIN)
 
     def poll(self):
+        """Read what has arrived (at most MAX_CHARS_PER_POLL characters) and
+        handle complete lines."""
         n = 0
         while n < self.MAX_CHARS_PER_POLL and self._poll.poll(0):
             ch = sys.stdin.read(1)
@@ -38,7 +44,8 @@ class SerialLink:
                     self._line[self._n] = c
                     self._n += 1
                 else:
-                    self._n = self.MAX_LINE + 1  # overflow / non-ASCII: drop line
+                    # overflow / non-ASCII: drop the line
+                    self._n = self.MAX_LINE + 1
 
     def _handle(self, line):
         line = line.strip()
@@ -55,11 +62,13 @@ class SerialLink:
         self.rx_count += 1
 
     def connected(self):
+        """True while the PC sent data within the last timeout_ms."""
         if self.last_rx is None:
             return False
         return time.ticks_diff(time.ticks_ms(), self.last_rx) < self.timeout_ms
 
     def get(self, key, default=None):
+        """The last value the PC sent for `key`."""
         return self.data.get(key, default)
 
     def send(self, obj):

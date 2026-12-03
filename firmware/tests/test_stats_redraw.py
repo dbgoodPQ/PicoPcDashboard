@@ -1,10 +1,13 @@
-# On-device check of the PC Stats partial redraw: feed random values, let
-# each page update itself with partial redraws, then redraw it in full and
-# compare the two images row by row. Also times partial vs full frames.
-# Run (agent stopped): mpremote run tests/test_stats_redraw.py
+"""On-device check of the PC Stats partial redraw: feed random values, let
+each page update itself with partial redraws, then redraw it in full and
+compare the two images row by row. Also times partial vs full frames.
+Run (agent stopped): mpremote run tests/test_stats_redraw.py
+"""
 
 import gc
 import json
+import math
+import os
 import random
 import time
 
@@ -60,14 +63,17 @@ def compare_frame():
                 if row[i] != cur[i] or row[i + 1] != cur[i + 1]:
                     n += 1
                     if SAMPLES and n % 25 == 1:
-                        import math
                         dx, dy = x - 120, y - 120
-                        print("   px (%d,%d) r=%.1f a=%d partial=%04x full=%04x" % (
-                            x, y, math.sqrt(dx * dx + dy * dy),
-                            math.degrees(math.atan2(dy, dx)) % 360,
-                            row[i] << 8 | row[i + 1], cur[i] << 8 | cur[i + 1]))
-                    x0 = min(x0, x); x1 = max(x1, x)
-                    y0 = min(y0, y); y1 = max(y1, y)
+                        print("   px (%d,%d) r=%.1f a=%d partial=%04x "
+                              "full=%04x"
+                              % (x, y, math.sqrt(dx * dx + dy * dy),
+                                 math.degrees(math.atan2(dy, dx)) % 360,
+                                 row[i] << 8 | row[i + 1],
+                                 cur[i] << 8 | cur[i + 1]))
+                    x0 = min(x0, x)
+                    x1 = max(x1, x)
+                    y0 = min(y0, y)
+                    y1 = max(y1, y)
     return n, (x0, y0, x1, y1)
 
 
@@ -97,10 +103,10 @@ for page in pages:
     bad, box = compare_frame()
     total_bad += bad
     part.sort()
-    print("%-4s full %3d ms | partial median %2d ms max %3d ms | pixels differing: %d %s" % (
-        page, full_us // 1000, part[len(part) // 2] // 1000, part[-1] // 1000,
-        bad, box if bad else ""))
+    print("%-4s full %3d ms | partial median %2d ms max %3d ms | "
+          "pixels differing: %d %s"
+          % (page, full_us // 1000, part[len(part) // 2] // 1000,
+             part[-1] // 1000, bad, box if bad else ""))
     gc.collect()
-import os
 os.remove(TMP)
 print("RESULT pixels differing in total:", total_bad)

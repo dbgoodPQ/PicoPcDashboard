@@ -1,15 +1,16 @@
-# Phase 7: Ring Snake.
-#
-# Grid snake in a round arena. Turning the knob one click clockwise turns
-# the snake right, counter-clockwise turns it left (relative to its heading).
-# Eat food to grow; every 5th food spawns a blinking bonus worth 3 points
-# that vanishes after a few seconds. Hitting the wall or yourself ends it.
-#
-# Click = start / pause / resume / play again
-# Long press = back to the Games ring (game pauses)
-#
-# Rendering uses partial updates: each move pushes only the cells that
-# changed (new head, old head, old tail, food) plus the score.
+"""Phase 7: Ring Snake.
+
+Grid snake in a round arena. Turning the knob one click clockwise turns
+the snake right, counter-clockwise turns it left (relative to its heading).
+Eat food to grow; every 5th food spawns a blinking bonus worth 3 points
+that vanishes after a few seconds. Hitting the wall or yourself ends it.
+
+Click = start / pause / resume / play again
+Long press = back to the Games ring (game pauses)
+
+Rendering uses partial updates: each move pushes only the cells that
+changed (new head, old head, old tail, food) plus the score.
+"""
 
 import random
 import time
@@ -57,8 +58,9 @@ def _build_arena():
     for y in range(GRID):
         for x in range(GRID):
             inside = True
-            for px, py in ((x * CELL, y * CELL), ((x + 1) * CELL, y * CELL),
-                           (x * CELL, (y + 1) * CELL), ((x + 1) * CELL, (y + 1) * CELL)):
+            x0, x1 = x * CELL, (x + 1) * CELL
+            y0, y1 = y * CELL, (y + 1) * CELL
+            for px, py in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
                 if (px - CX) ** 2 + (py - CY) ** 2 > r2:
                     inside = False
                     break
@@ -67,6 +69,8 @@ def _build_arena():
 
 
 class SnakeApp(App):
+    """Ring Snake: the knob turns the snake left / right."""
+
     name = "Snake"
     color = SNAKE_COLOR
     icon = staticmethod(icons.snake)
@@ -83,7 +87,8 @@ class SnakeApp(App):
             self.occ[i] = 0
         y = GRID // 2
         x0 = GRID // 2 - START_LEN
-        self.body = [y * GRID + x0 + i for i in range(START_LEN)]  # tail .. head
+        # tail .. head
+        self.body = [y * GRID + x0 + i for i in range(START_LEN)]
         for c in self.body:
             self.occ[c] = 1
         self.dir = 0
@@ -164,7 +169,8 @@ class SnakeApp(App):
                 self._dirty.append(self.bonus)
                 self.bonus = None
             else:
-                on = (time.ticks_diff(self.bonus_until, now) // BONUS_BLINK_MS) & 1 == 0
+                left = time.ticks_diff(self.bonus_until, now)
+                on = (left // BONUS_BLINK_MS) & 1 == 0
                 if on != self.bonus_on:
                     self.bonus_on = on
                     self._dirty.append(self.bonus)
@@ -211,7 +217,8 @@ class SnakeApp(App):
             if self.eaten % BONUS_EVERY == 0 and self.bonus is None:
                 self.bonus = self._random_free()
                 if self.bonus is not None:
-                    self.bonus_until = time.ticks_add(time.ticks_ms(), BONUS_LIFE_MS)
+                    self.bonus_until = time.ticks_add(time.ticks_ms(),
+                                                      BONUS_LIFE_MS)
                     self.bonus_on = True
                     self._dirty.append(self.bonus)
         elif nxt == self.bonus:
@@ -289,7 +296,8 @@ class SnakeApp(App):
             for c in self._dirty:
                 self._draw_cell(fb, c)
             for c in self._dirty:
-                display.show_rect((c % GRID) * CELL, (c // GRID) * CELL, CELL, CELL)
+                display.show_rect((c % GRID) * CELL, (c // GRID) * CELL,
+                                  CELL, CELL)
             self._dirty = []
         if self._score_dirty:
             self._score_dirty = False

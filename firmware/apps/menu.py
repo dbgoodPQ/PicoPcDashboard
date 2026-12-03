@@ -1,6 +1,7 @@
-# Root menu: apps arranged around the ring, rotate to pick, click to open.
-# Timers running in the background (Pomodoro, Timer, Stopwatch) are shown on
-# a small line in the centre, cycling every 2 s when several are active.
+"""Root menu: apps arranged around the ring, rotate to pick, click to open.
+Timers running in the background (Pomodoro, Timer, Stopwatch) are shown on
+a small line in the centre, cycling every 2 s when several are active.
+"""
 
 import gc
 import time
@@ -21,6 +22,9 @@ def _mmss(secs):
 
 
 class MenuApp(App):
+    """A ring of apps: rotate to pick, click to open. Also the base of the sub
+    menus."""
+
     name = "Menu"
 
     def __init__(self, ctx, items, root=True):
@@ -52,7 +56,8 @@ class MenuApp(App):
         lines = []
         p = c.pomodoro
         if p is not None and p.active():
-            lines.append(("%s %s" % (p.label(), _mmss((p.remaining_ms() + 999) // 1000)),
+            secs = (p.remaining_ms() + 999) // 1000
+            lines.append(("%s %s" % (p.label(), _mmss(secs)),
                           p.color() if p.running() else ui.GREY))
         t = c.countdown
         if t is not None and t.active():
@@ -96,12 +101,14 @@ class MenuApp(App):
 
         # highlight arc on the outer edge pointing at the selection
         a = -90 + self.sel * step
-        ui.arc(fb, ui.CX, ui.CY, 119, 4, a - 18, a + 18, cur.color if ok else ui.GREY)
+        ui.arc(fb, ui.CX, ui.CY, 119, 4, a - 18, a + 18,
+               cur.color if ok else ui.GREY)
 
         name = cur.name
         ui.text(fb, name, ui.CX, ui.CY - 4, ui.WHITE if ok else ui.GREY,
                 2 if len(name) <= 7 else 1)
-        ui.text(fb, "click to open" if ok else "no PC", ui.CX, ui.CY + 18, ui.GREY)
+        ui.text(fb, "click to open" if ok else "no PC", ui.CX, ui.CY + 18,
+                ui.GREY)
         line = self._timer_line()
         if line:
             ui.text(fb, line[0], ui.CX, ui.CY + 36, line[1])

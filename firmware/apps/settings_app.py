@@ -1,6 +1,7 @@
-# Settings: rotate = pick item, click = edit/confirm, rotate while editing
-# = change value, long press = back (saves).
-# "Scores" resets the Snake / Defender best scores: click, turn to YES, click.
+"""Settings: rotate = pick item, click = edit/confirm, rotate while editing
+= change value, long press = back (saves).
+"Scores" resets the Snake / Defender best scores: click, turn to YES, click.
+"""
 
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
@@ -9,7 +10,8 @@ from core import ui, icons
 # (label, key, kind, min, max, step, choices-or-format)
 ITEMS = (
     ("Knob dir", "enc_reverse", "bool", 0, 1, 1, ("Normal", "Reversed")),
-    ("Pong level", "pong_level", "choice", 0, 2, 1, ("Easy", "Normal", "Hard")),
+    ("Pong level", "pong_level", "choice", 0, 2, 1,
+     ("Easy", "Normal", "Hard")),
     ("Focus", "pomo_focus", "int", 5, 60, 5, "%d min"),
     ("Break", "pomo_short", "int", 1, 15, 1, "%d min"),
     ("Long break", "pomo_long", "int", 5, 30, 5, "%d min"),
@@ -21,6 +23,8 @@ SCORE_KEYS = ("snake_best", "defender_best")
 
 
 class SettingsApp(App):
+    """Settings screen: pick an item, click to edit, long press saves."""
+
     name = "Settings"
     color = ui.GREY
     icon = staticmethod(icons.gear)

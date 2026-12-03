@@ -1,8 +1,9 @@
-# Builds the real app tree (main.build) and clicks through every screen:
-# menu redraw skipping, lazy loading/unloading, tools, settings score reset,
-# Stats partial redraws, the menu timer line, glyph cache bounds, and a
-# random walk over all screens looking for exceptions.
-# Run: python firmware/tests/sim/test_smoke.py
+"""Builds the real app tree (main.build) and clicks through every screen:
+menu redraw skipping, lazy loading/unloading, tools, settings score reset,
+Stats partial redraws, the menu timer line, glyph cache bounds, and a
+random walk over all screens looking for exceptions.
+Run: python firmware/tests/sim/test_smoke.py
+"""
 
 import random
 import sys
@@ -74,11 +75,13 @@ for name in ("Snake", "Defender", "Orbit OffRoad"):
         ev(LONG)                      # quit the race -> planets
     frames(60)
     ev(LONG)
-check("apps.offroad.physics" in sys.modules, "OffRoad package loaded while in Games")
-ev(LONG)                                      # back to the main menu
+check("apps.offroad.physics" in sys.modules,
+      "OffRoad package loaded while in Games")
+ev(LONG)                                # back to the main menu
 check(apps.top is menu, "back at the main menu")
 for mod in ("apps.pong", "apps.snake", "apps.defender", "apps.offroad",
-            "apps.offroad.game", "apps.offroad.physics", "apps.offroad.tracks"):
+            "apps.offroad.game", "apps.offroad.physics",
+            "apps.offroad.tracks"):
     check(mod not in sys.modules, mod + " unloaded at the main menu")
 
 print("tools")
@@ -105,7 +108,8 @@ ev(ROTATE, 1)
 ev(CLICK)
 check(ctx.settings.get("snake_best") == 0, "Scores reset to 0")
 ev(LONG)
-check("apps.settings_app" not in sys.modules, "Settings unloaded at the main menu")
+check("apps.settings_app" not in sys.modules,
+      "Settings unloaded at the main menu")
 
 print("stats partial redraw")
 open_item("PC Stats")
@@ -115,14 +119,17 @@ check(disp.full == full0, "no full redraw while the page stays the same")
 r0 = disp.rects
 ctx.link.bump(cpu=80, ram=20, gpu=60)
 frames(20)
-check(disp.rects > r0 and disp.full == full0, "new values pushed as partial rects")
-ctx.link.bump(cpu=95)                         # colour change (red) -> ring redraw
+check(disp.rects > r0 and disp.full == full0,
+      "new values pushed as partial rects")
+ctx.link.bump(cpu=95)                   # colour change (red) -> ring redraw
 frames(20)
 for _ in range(8):
     ev(ROTATE, 1)
     for i in range(3):
-        ctx.link.bump(cpu=random.randint(0, 100), disk_r=random.randint(0, 9000),
-                      net_rx=random.randint(0, 900), bat=random.randint(0, 100))
+        ctx.link.bump(cpu=random.randint(0, 100),
+                      disk_r=random.randint(0, 9000),
+                      net_rx=random.randint(0, 900),
+                      bat=random.randint(0, 100))
         frames(10)
 check(disp.full >= full0 + 7, "page change redraws in full")
 ev(LONG)
@@ -157,7 +164,8 @@ print("source files")
 # MicroPython does not skip a UTF-8 byte-order mark: a file starting with
 # one fails on the Pico ("name '﻿' isn't defined") while CPython runs it
 import os                                     # noqa: E402
-fw = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+here = os.path.abspath(__file__)
+fw = os.path.dirname(os.path.dirname(os.path.dirname(here)))
 bom = []
 n = 0
 for root, dirs, files in os.walk(fw):

@@ -1,12 +1,13 @@
-# Phase 5: Countdown timer. Runs in the background and brings this screen
-# to the front with a blinking alert when it reaches zero.
-#
-# Ready:      click = start, rotate = edit time
-# Edit:       rotate = minutes, click, rotate = seconds, click = set
-# Running:    click = pause
-# Paused:     rotate = choose RESUME / RESET, click = do it
-# Time's up:  click = dismiss (ready again with the same time)
-# Long press = back (timer keeps running)
+"""Phase 5: Countdown timer. Runs in the background and brings this screen
+to the front with a blinking alert when it reaches zero.
+
+Ready:      click = start, rotate = edit time
+Edit:       rotate = minutes, click, rotate = seconds, click = set
+Running:    click = pause
+Paused:     rotate = choose RESUME / RESET, click = do it
+Time's up:  click = dismiss (ready again with the same time)
+Long press = back (timer keeps running)
+"""
 
 import time
 from core.app import App
@@ -23,6 +24,8 @@ PAUSE_OPTS = ("RESUME", "RESET")
 
 
 class Countdown:
+    """The countdown timer itself; keeps running while its screen is closed."""
+
     def __init__(self, settings):
         self.settings = settings
         self.total_s = settings.get("timer_s")
@@ -31,6 +34,7 @@ class Countdown:
         self._remaining = 0
 
     def remaining_ms(self):
+        """Time left, ms."""
         if self.state == RUNNING:
             return max(0, time.ticks_diff(self._end, time.ticks_ms()))
         if self.state == PAUSED:
@@ -40,6 +44,7 @@ class Countdown:
         return self.total_s * 1000
 
     def active(self):
+        """Running or paused."""
         return self.state == RUNNING or self.state == PAUSED
 
     def running(self):
@@ -61,6 +66,7 @@ class Countdown:
         self.state = READY
 
     def set_total(self, s):
+        """Set the length (s) and remember it in the settings."""
         self.total_s = s
         if self.settings.get("timer_s") != s:
             self.settings.set("timer_s", s)
@@ -68,13 +74,17 @@ class Countdown:
 
     def tick(self):
         """Returns True when the timer has just reached zero."""
-        if self.state == RUNNING and time.ticks_diff(self._end, time.ticks_ms()) <= 0:
+        if (self.state == RUNNING and
+                time.ticks_diff(self._end, time.ticks_ms()) <= 0):
             self.state = DONE
             return True
         return False
 
 
 class CountdownApp(App):
+    """Countdown screen: set minutes and seconds, start / pause, alert at zero.
+    """
+
     name = "Timer"
     color = COLOR
     icon = staticmethod(icons.hourglass)
@@ -174,17 +184,21 @@ class CountdownApp(App):
             m, s = self.edit_min, self.edit_sec
             on_min = t.state == SET_MIN
             y = CY - 6
-            ui.text(fb, "%02d" % m, CX - 48, y, ui.YELLOW if on_min else ui.GREY, 4)
+            ui.text(fb, "%02d" % m, CX - 48, y,
+                    ui.YELLOW if on_min else ui.GREY, 4)
             ui.text(fb, ":", CX, y, ui.WHITE, 4)
-            ui.text(fb, "%02d" % s, CX + 48, y, ui.GREY if on_min else ui.YELLOW, 4)
+            ui.text(fb, "%02d" % s, CX + 48, y,
+                    ui.GREY if on_min else ui.YELLOW, 4)
             ux = CX - 48 if on_min else CX + 48
             fb.fill_rect(ux - 30, y + 20, 60, 3, ui.YELLOW)
             ui.text(fb, "turn: minutes" if on_min else "turn: seconds",
                     CX, 172, ui.GREY)
-            ui.text(fb, "click: next" if on_min else "click: set", CX, 186, ui.GREY)
+            ui.text(fb, "click: next" if on_min else "click: set", CX, 186,
+                    ui.GREY)
             return
 
-        ui.text(fb, "%02d:%02d" % (secs // 60, secs % 60), CX, CY - 6, ui.WHITE, 4)
+        ui.text(fb, "%02d:%02d" % (secs // 60, secs % 60), CX, CY - 6,
+                ui.WHITE, 4)
         if t.state == READY:
             if t.total_s > 0:
                 ui.text(fb, "click: start", CX, 172, ui.GREY)

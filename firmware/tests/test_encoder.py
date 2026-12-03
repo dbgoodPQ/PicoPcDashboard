@@ -1,6 +1,7 @@
-# Encoder test. Run with:  mpremote run tests/test_encoder.py   (Ctrl-C to stop)
-# One click of the knob should print exactly one ROTATE +1 / -1.
-# If you get 2 per click, set ENC_STEPS_PER_DETENT = 2 in config.py.
+"""Encoder test. Run with: mpremote run tests/test_encoder.py (Ctrl-C stops)
+One click of the knob should print exactly one ROTATE +1 / -1.
+If you get 2 per click, set ENC_STEPS_PER_DETENT = 2 in config.py.
+"""
 
 import time
 import config

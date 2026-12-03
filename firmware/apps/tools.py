@@ -1,11 +1,12 @@
-# Phase 6: Tools - a sub menu of small standalone tools.
-#
-# Tools ring: rotate = pick, click = open, long press = back to main menu
-# In a tool:  long press = back to the Tools ring
-#
-# Dice: rotate = number of dice (1-4), click = roll
-# Coin: click = flip (heads / tails counts for this session)
-# Pick: rotate = N (2-99), click = random number 1..N
+"""Phase 6: Tools - a sub menu of small standalone tools.
+
+Tools ring: rotate = pick, click = open, long press = back to main menu
+In a tool:  long press = back to the Tools ring
+
+Dice: rotate = number of dice (1-4), click = roll
+Coin: click = flip (heads / tails counts for this session)
+Pick: rotate = N (2-99), click = random number 1..N
+"""
 
 import math
 import random
@@ -46,10 +47,13 @@ PIPS = (
 
 
 def dice_icon(fb, x, y, c, bg=0):
+    """Draw the dice tool icon."""
     icons.dice(fb, x, y, c)
 
 
 class DiceTool(App):
+    """Roll 1-3 dice."""
+
     name = "Dice"
     color = ui.WHITE
     icon = staticmethod(dice_icon)
@@ -105,7 +109,8 @@ class DiceTool(App):
             self._die(fb, CX + dx, CY + oy + dy, size, f,
                       ui.GREY if rolling else ui.WHITE)
 
-        ui.text(fb, "%d %s" % (n, "die" if n == 1 else "dice"), CX, 30, ui.GREY)
+        ui.text(fb, "%d %s" % (n, "die" if n == 1 else "dice"), CX, 30,
+                ui.GREY)
         if self.rolled and n > 1:
             ui.text(fb, "total %d" % sum(self.faces), CX, 188, ui.YELLOW, 2)
         elif not rolling:
@@ -129,12 +134,15 @@ TAILS_C = ui.rgb(190, 190, 200)
 
 
 def coin_icon(fb, x, y, c, bg=0):
+    """Draw the coin tool icon."""
     fb.ellipse(x, y, 10, 10, c, False)
     fb.ellipse(x, y, 7, 7, c, False)
     fb.ellipse(x, y, 3, 3, c, True)
 
 
 class CoinTool(App):
+    """Flip a coin."""
+
     name = "Coin"
     color = ui.YELLOW
     icon = staticmethod(coin_icon)
@@ -154,7 +162,8 @@ class CoinTool(App):
             super().on_event(evt, val)
 
     def update(self, dt_ms):
-        if self.flip_start is not None and _since(self.flip_start) >= COIN_FLIP_MS:
+        if (self.flip_start is not None and
+                _since(self.flip_start) >= COIN_FLIP_MS):
             self.flip_start = None
             if self.result == 0:
                 self.heads += 1
@@ -174,7 +183,8 @@ class CoinTool(App):
             turns = 5 * (1 - (1 - p) * (1 - p))  # half-turns, ease-out
             rx = max(2, int(COIN_R * abs(math.cos(turns * math.pi))))
             side = int(turns + 0.5) & 1  # face flips each time the edge passes
-            fb.ellipse(CX, y, rx, COIN_R, HEADS_C if side == 0 else TAILS_C, True)
+            fb.ellipse(CX, y, rx, COIN_R, HEADS_C if side == 0 else TAILS_C,
+                       True)
             return
 
         if self.result is None:
@@ -221,11 +231,14 @@ PICK_LAST_MS = 260        # ... to this
 
 
 def pick_icon(fb, x, y, c, bg=0):
+    """Draw the pick tool icon."""
     fb.ellipse(x, y, 10, 10, c, False)
     ui.text(fb, "?", x, y, c)
 
 
 class PickTool(App):
+    """Pick a random number in a range."""
+
     name = "Pick"
     color = PICK_COLOR
     icon = staticmethod(pick_icon)
@@ -289,6 +302,8 @@ class PickTool(App):
 
 # ---------------------------------------------------------------- sub menu
 class ToolsApp(MenuApp):
+    """The Tools sub menu."""
+
     name = "Tools"
     color = TOOLS_COLOR
     icon = staticmethod(icons.dice)

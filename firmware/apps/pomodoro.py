@@ -1,14 +1,15 @@
-# Phase 3: Pomodoro timer.
-#
-# Focus -> break -> focus ... with a long break after N focus sessions.
-# The timer runs in the background (tick() is called every loop) and brings
-# this screen to the front with a blinking alert when a phase ends.
-#
-# Ready:   rotate = +/- 1 min for this session, click = start
-# Running: click = pause
-# Paused:  rotate = choose RESUME / SKIP / RESET, click = do it
-# Alert:   click = start next phase (or dismiss, if auto-start is on)
-# Long press anywhere = back (timer keeps running)
+"""Phase 3: Pomodoro timer.
+
+Focus -> break -> focus ... with a long break after N focus sessions.
+The timer runs in the background (tick() is called every loop) and brings
+this screen to the front with a blinking alert when a phase ends.
+
+Ready:   rotate = +/- 1 min for this session, click = start
+Running: click = pause
+Paused:  rotate = choose RESUME / SKIP / RESET, click = do it
+Alert:   click = start next phase (or dismiss, if auto-start is on)
+Long press anywhere = back (timer keeps running)
+"""
 
 import time
 import config
@@ -32,11 +33,14 @@ CY = ui.CY
 
 
 class PomodoroTimer:
+    """Focus / break sessions; keeps running while its screen is closed."""
+
     def __init__(self, settings):
         self.settings = settings
         self.reset()
 
     def reset(self):
+        """Back to the first focus session, stopped."""
         self.phase = FOCUS
         self.done_focus = 0
         self.state = IDLE
@@ -48,12 +52,15 @@ class PomodoroTimer:
 
     # ----- queries -----
     def minutes(self):
+        """Length of the current session, minutes (with its +/- change)."""
         return max(1, self.settings.get(PHASE_KEYS[self.phase]) + self.extra)
 
     def total_ms(self):
+        """Length of the current session, ms."""
         return self.minutes() * MINUTE_MS
 
     def remaining_ms(self):
+        """Time left in the current session, ms."""
         if self.state == RUNNING:
             return max(0, time.ticks_diff(self._end, time.ticks_ms()))
         if self.state == PAUSED:
@@ -61,18 +68,22 @@ class PomodoroTimer:
         return self.total_ms()
 
     def active(self):
+        """Running or paused."""
         return self.state == RUNNING or self.state == PAUSED
 
     def running(self):
         return self.state == RUNNING
 
     def alerting(self):
+        """A session has just ended and the alert is showing."""
         return self.state == DONE or self.alert_until is not None
 
     def color(self):
+        """Colour of the current phase."""
         return PHASE_COLORS[self.phase]
 
     def label(self):
+        """FOCUS or BREAK."""
         return "FOCUS" if self.phase == FOCUS else "BREAK"
 
     # ----- actions -----
@@ -86,10 +97,13 @@ class PomodoroTimer:
         self.state = PAUSED
 
     def skip(self):
+        """End the current session now and go to the next one."""
         self._advance(False)
         self.state = IDLE
 
     def adjust(self, d):
+        """Change the next session's length by d minutes (that session only).
+        """
         base = self.settings.get(PHASE_KEYS[self.phase])
         m = max(1, min(90, base + self.extra + d))
         self.extra = m - base
@@ -109,7 +123,8 @@ class PomodoroTimer:
     def tick(self):
         """Call every loop. Returns True when a phase has just ended."""
         now = time.ticks_ms()
-        if self.alert_until is not None and time.ticks_diff(self.alert_until, now) <= 0:
+        if (self.alert_until is not None and
+                time.ticks_diff(self.alert_until, now) <= 0):
             self.alert_until = None
         if self.state == RUNNING and time.ticks_diff(self._end, now) <= 0:
             self.finished = self.phase
@@ -124,6 +139,8 @@ class PomodoroTimer:
 
 
 class PomodoroApp(App):
+    """Pomodoro screen: start / pause, skip, change the session length."""
+
     name = "Pomodoro"
     color = ui.RED
     icon = staticmethod(icons.timer)
@@ -197,7 +214,8 @@ class PomodoroApp(App):
                    ui.GREY if t.state == PAUSED else col)
 
         ui.text(fb, PHASE_NAMES[t.phase], CX, 64, col, 2)
-        ui.text(fb, "%02d:%02d" % (secs // 60, secs % 60), CX, CY - 4, ui.WHITE, 4)
+        ui.text(fb, "%02d:%02d" % (secs // 60, secs % 60), CX, CY - 4,
+                ui.WHITE, 4)
 
         rounds = self.ctx.settings.get("pomo_rounds")
         x0 = CX - (rounds - 1) * 7

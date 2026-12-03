@@ -1,4 +1,4 @@
-# Persistent user settings stored as JSON on the Pico's flash.
+"""Persistent user settings stored as JSON on the Pico's flash."""
 
 import json
 
@@ -6,6 +6,8 @@ FILE = "settings.json"
 
 
 class Settings:
+    """User settings: defaults, overridden by the values saved on flash."""
+
     def __init__(self, defaults):
         self.data = dict(defaults)
         try:
@@ -18,12 +20,15 @@ class Settings:
             pass
 
     def get(self, key):
+        """The value of setting `key`."""
         return self.data[key]
 
     def set(self, key, value):
+        """Change setting `key` (in RAM; save() writes it to flash)."""
         self.data[key] = value
 
     def save(self):
+        """Write all settings to flash (errors are ignored)."""
         try:
             with open(FILE, "w") as f:
                 json.dump(self.data, f)

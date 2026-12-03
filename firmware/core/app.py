@@ -1,10 +1,13 @@
-# Base class for every screen/app, plus the app stack manager.
+"""Base class for every screen/app, plus the app stack manager."""
 
 from core.events import LONG
 from core import ui
 
 
 class App:
+    """A screen. Subclasses override the hooks below; the AppManager calls them
+    for the app on top of the stack."""
+
     name = "App"
     color = ui.WHITE
     icon = None  # function(fb, x, y, color) from core.icons
@@ -17,18 +20,18 @@ class App:
         return True
 
     def enter(self):
-        pass
+        """Called when the app becomes the top of the stack."""
 
     def exit(self):
-        pass
+        """Called when another app covers this one or it is popped."""
 
     def on_event(self, evt, val):
-        # Default: long press goes back
+        """Handle one input event (core.events). Default: long press = back."""
         if evt == LONG:
             self.ctx.apps.pop()
 
     def update(self, dt_ms):
-        pass
+        """Advance the app by dt_ms milliseconds (every loop)."""
 
     def frame_key(self):
         """Value describing what draw() would show. When it is the same as
@@ -37,10 +40,13 @@ class App:
         return None
 
     def draw(self, fb):
-        pass
+        """Draw the whole screen into fb (called after fb.fill(0))."""
 
 
 class AppManager:
+    """The stack of open apps: only the top one gets events, updates and
+    frames."""
+
     def __init__(self):
         self.stack = []
         self._last_app = None   # app drawn last frame (for frame_key skipping)
@@ -48,21 +54,24 @@ class AppManager:
 
     @property
     def top(self):
+        """The app on top of the stack (None when empty)."""
         return self.stack[-1] if self.stack else None
 
     def push(self, app):
+        """Open `app` on top of the current one."""
         if self.stack:
             self.stack[-1].exit()
         self.stack.append(app)
         app.enter()
 
     def pop(self):
+        """Close the top app (the root menu is never popped)."""
         if len(self.stack) > 1:
             self.stack.pop().exit()
             self.stack[-1].enter()
 
     def bring_to_front(self, app):
-        """Show `app` now (e.g. a timer alert); back returns to where we were."""
+        """Show `app` now (e.g. a timer alert); back returns to here."""
         if self.top is app:
             return
         if app in self.stack:
@@ -70,14 +79,17 @@ class AppManager:
         self.push(app)
 
     def on_event(self, evt, val):
+        """Send an input event to the top app."""
         if self.stack:
             self.stack[-1].on_event(evt, val)
 
     def update(self, dt_ms):
+        """Update the top app."""
         if self.stack:
             self.stack[-1].update(dt_ms)
 
     def draw(self, fb):
+        """Draw the top app into fb."""
         if self.stack:
             self.stack[-1].draw(fb)
 
@@ -114,9 +126,10 @@ class Context:
         self.settings = settings
         self.apps = apps
         self.background = []   # objects with tick(), called every loop
-        self.pomodoro = None   # PomodoroTimer, for the mini countdown elsewhere
+        self.pomodoro = None   # PomodoroTimer (mini countdown elsewhere)
         self.countdown = None  # Countdown timer   } shown in the menu while
         self.stopwatch = None  # Stopwatch         } they run in the background
 
     def apply_settings(self):
+        """Apply settings that live outside the apps (knob direction)."""
         self.encoder.reverse = bool(self.settings.get("enc_reverse"))

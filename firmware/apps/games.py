@@ -1,8 +1,9 @@
-# Games sub menu (phase 7, Core Defender phase 8, Orbit OffRoad phase 10).
-# Games ring: rotate = pick, click = open, long press = back to main menu.
-# In a game, long press pauses it and returns to the Games ring.
-# Each game's code is loaded when it is first opened and freed when you go
-# back to the main menu (see core/lazy.py).
+"""Games sub menu (phase 7, Core Defender phase 8, Orbit OffRoad phase 10).
+Games ring: rotate = pick, click = open, long press = back to main menu.
+In a game, long press pauses it and returns to the Games ring.
+Each game's code is loaded when it is first opened and freed when you go
+back to the main menu (see core/lazy.py).
+"""
 
 from apps.menu import MenuApp
 from core.lazy import LazyApp
@@ -13,6 +14,8 @@ OFFROAD_COLOR = ui.rgb(255, 120, 40)  # same as apps/offroad/game.py
 
 
 class GamesApp(MenuApp):
+    """The Games sub menu."""
+
     name = "Games"
     color = ui.GREEN
     icon = staticmethod(icons.gamepad)
@@ -20,7 +23,8 @@ class GamesApp(MenuApp):
     def __init__(self, ctx):
         super().__init__(ctx, [
             LazyApp(ctx, "apps.pong", "PongApp", "Pong", ui.GREEN, icons.pong),
-            LazyApp(ctx, "apps.snake", "SnakeApp", "Snake", SNAKE_COLOR, icons.snake),
+            LazyApp(ctx, "apps.snake", "SnakeApp", "Snake", SNAKE_COLOR,
+                    icons.snake),
             LazyApp(ctx, "apps.defender", "DefenderApp", "Defender", ui.ORANGE,
                     icons.defender),
             LazyApp(ctx, "apps.offroad.game", "OffRoadApp", "Orbit OffRoad",

@@ -1,21 +1,23 @@
-# Orbit OffRoad ghost drivers: computer trucks with the same physics as
-# the player (no collisions). They drive like a careful person: full gas
-# up to their pace, off the gas on downhills, easing off as the engine gets
-# hot, slowing down for cracked ground, hopping lava pits and mud, and
-# leaning in the air toward the landing slope. They make mistakes: they
-# lean late or wrong, and sometimes brake too late for the cracks.
+"""Orbit OffRoad ghost drivers: computer trucks with the same physics as
+the player (no collisions). They drive like a careful person: full gas
+up to their pace, off the gas on downhills, easing off as the engine gets
+hot, slowing down for cracked ground, hopping lava pits and mud, and
+leaning in the air toward the landing slope. They make mistakes: they
+lean late or wrong, and sometimes brake too late for the cracks.
+"""
 
-from apps.offroad import physics as P
+from apps.offroad import physics as phys
 from apps.offroad.tracks import LAVA
 
 CRACK_SLOW = 60        # degrees: slow down this far before cracked ground
-CRACK_SAFE = P.CRACK_V - 8   # ...to this speed
+CRACK_SAFE = phys.CRACK_V - 8   # ...to this speed
 LATE = 18              # degrees: a late braker starts slowing here
 JUMP_NEAR, JUMP_FAR = 3, 9   # hop lava / mud starting this far ahead
 CLICK_S = 0.03         # s between lean clicks once reacting
 PIT_RUN, PIT_V = 45, 70.0   # degrees before a pit: at least this fast
-GAP_RUN = 90           # degrees: flat out toward a lava gap (a slow
-                       # jump falls in; its ramp climb costs speed)
+# degrees: flat out toward a lava gap (a slow jump falls in; its ramp climb
+# costs speed)
+GAP_RUN = 90
 
 # Per difficulty, one tuple per ghost, fastest first:
 # (pace x top speed, lean error (degrees), reaction (s before leaning),
@@ -40,16 +42,20 @@ class Rand:
         self.x = (seed * 7919 + 17) & 0x7FFFFFFF
 
     def f(self):
+        """Next random number, 0..1."""
         self.x = (self.x * 1103515245 + 12345) & 0x7FFFFFFF
         return (self.x >> 8) / 8388608.0       # 0..1
 
 
 class Ghost:
+    """A computer driver for one truck; drive() works the pedal and the lean.
+    """
+
     def __init__(self, truck, skill, seed):
         self.t = truck
         pace, self.err, self.react, self.late_p, self.miss_p = skill
         pace *= PLANET_PACE.get(truck.track.name, 1.0)
-        self.vmax = pace * P.LEVEL_MAX * P.SPEED_STEP
+        self.vmax = pace * phys.LEVEL_MAX * phys.SPEED_STEP
         self.rnd = Rand(seed)
         self.clock = 0.0       # s until the next lean click
         self.aim = 0.0         # this flight's lean error
@@ -61,7 +67,7 @@ class Ghost:
     def drive(self, s):
         """Set the pedal / lean for the next s seconds."""
         t = self.t
-        if t.state == P.AIR:
+        if t.state == phys.AIR:
             if not self.flying:
                 self.flying = True
                 self.aim = (self.rnd.f() * 2 - 1) * self.err
@@ -70,14 +76,14 @@ class Ghost:
             while self.clock <= 0:               # (several clicks a frame)
                 self.clock += CLICK_S
                 d = t.land_slope + self.aim - t.tilt
-                if abs(d) >= P.LEAN_STEP / 2:
+                if abs(d) >= phys.LEAN_STEP / 2:
                     t.knob(-1 if d > 0 else 1)
             return
         self.flying = False
-        if t.state != P.GROUND:
+        if t.state != phys.GROUND:
             return
         if self.finish_ms:                   # past the finish: roll out
-            t.level = 0 if t.v < 30 else P.LEVEL_MIN
+            t.level = 0 if t.v < 30 else phys.LEVEL_MIN
             return
         tr = t.track
         # cracked ground ahead: slow down (a late braker starts late). The
@@ -130,16 +136,16 @@ class Ghost:
         heat = t.heat
         if slow:
             want = min(vmax, CRACK_SAFE)
-            lv = (P.LEVEL_MAX if t.v < want - 3 else 0 if t.v < want + 2
-                  else P.LEVEL_MIN)
+            lv = (phys.LEVEL_MAX if t.v < want - 3 else 0 if t.v < want + 2
+                  else phys.LEVEL_MIN)
         elif lava:
-            lv = P.LEVEL_MAX
+            lv = phys.LEVEL_MAX
         elif t.v >= vmax:
             lv = 0
         elif sl > 3 and (heat < 0.92 or t.v < 10):
-            lv = P.LEVEL_MAX                 # climb
+            lv = phys.LEVEL_MAX                 # climb
         elif sl < -3:
             lv = 2                           # let gravity do it
         else:
-            lv = P.LEVEL_MAX if heat < 0.5 else 5 if heat < 0.8 else 4
+            lv = phys.LEVEL_MAX if heat < 0.5 else 5 if heat < 0.8 else 4
         t.level = lv

@@ -1,16 +1,19 @@
-# Menu entries whose code is loaded only when they are opened.
-#
-# A LazyApp stands in a menu with just a name, colour and icon. Clicking it
-# imports the module and creates the app; unload() drops both again so the
-# bytecode and the app's state are freed. The root menu unloads every lazy
-# entry when it is shown again, so games and tools cost no RAM while unused.
-# (A paused game still resumes as long as you stay inside its sub menu.)
+"""Menu entries whose code is loaded only when they are opened.
+
+A LazyApp stands in a menu with just a name, colour and icon. Clicking it
+imports the module and creates the app; unload() drops both again so the
+bytecode and the app's state are freed. The root menu unloads every lazy
+entry when it is shown again, so games and tools cost no RAM while unused.
+(A paused game still resumes as long as you stay inside its sub menu.)
+"""
 
 import gc
 import sys
 
 
 class LazyApp:
+    """A menu entry that imports and creates its app on first open."""
+
     def __init__(self, ctx, module, cls, name, color, icon):
         self.ctx = ctx
         self.module = module   # e.g. "apps.pong"
@@ -21,9 +24,11 @@ class LazyApp:
         self.app = None
 
     def available(self):
+        """Lazy entries can always be opened."""
         return True
 
     def load(self):
+        """Import the module and create the app (once); return it."""
         if self.app is None:
             gc.collect()
             mod = __import__(self.module, None, None, (self.cls,))
@@ -31,6 +36,7 @@ class LazyApp:
         return self.app
 
     def unload(self):
+        """Drop the app and its modules so their RAM is freed."""
         if self.app is None:
             return
         unload_all(getattr(self.app, "items", ()))  # e.g. a lazy sub menu

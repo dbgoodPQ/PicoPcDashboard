@@ -1,19 +1,24 @@
-# Small primitive-drawn icons (~24x24) centred on (x, y).
-# c = icon colour, bg = colour behind the icon (used for cut-outs).
+"""Small primitive-drawn icons (~24x24) centred on (x, y).
+c = icon colour, bg = colour behind the icon (used for cut-outs).
+"""
+
 
 def stats(fb, x, y, c, bg=0):
+    """Draw the stats icon."""
     fb.fill_rect(x - 9, y + 1, 5, 8, c)
     fb.fill_rect(x - 2, y - 5, 5, 14, c)
     fb.fill_rect(x + 5, y - 9, 5, 18, c)
 
 
 def pong(fb, x, y, c, bg=0):
+    """Draw the pong icon."""
     fb.fill_rect(x - 11, y - 7, 3, 12, c)
     fb.fill_rect(x + 8, y - 4, 3, 12, c)
     fb.ellipse(x, y - 2, 2, 2, c, True)
 
 
 def timer(fb, x, y, c, bg=0):
+    """Draw the timer icon."""
     fb.ellipse(x, y, 10, 10, c, False)
     fb.ellipse(x, y, 9, 9, c, False)
     fb.vline(x, y - 7, 8, c)
@@ -21,6 +26,7 @@ def timer(fb, x, y, c, bg=0):
 
 
 def gear(fb, x, y, c, bg=0):
+    """Draw the gear icon."""
     fb.ellipse(x, y, 7, 7, c, False)
     fb.ellipse(x, y, 6, 6, c, False)
     fb.ellipse(x, y, 2, 2, c, True)
@@ -30,6 +36,7 @@ def gear(fb, x, y, c, bg=0):
 
 
 def stopwatch(fb, x, y, c, bg=0):
+    """Draw the stopwatch icon."""
     fb.ellipse(x, y + 2, 9, 9, c, False)
     fb.ellipse(x, y + 2, 8, 8, c, False)
     fb.fill_rect(x - 3, y - 11, 7, 3, c)   # crown button
@@ -39,6 +46,7 @@ def stopwatch(fb, x, y, c, bg=0):
 
 
 def hourglass(fb, x, y, c, bg=0):
+    """Draw the hourglass icon."""
     fb.hline(x - 8, y - 10, 17, c)
     fb.hline(x - 8, y + 10, 17, c)
     fb.line(x - 6, y - 9, x + 6, y + 9, c)
@@ -49,6 +57,7 @@ def hourglass(fb, x, y, c, bg=0):
 
 
 def dice(fb, x, y, c, bg=0):
+    """Draw the dice icon."""
     fb.rect(x - 10, y - 10, 21, 21, c)
     fb.rect(x - 9, y - 9, 19, 19, c)
     for dx, dy in ((-5, -5), (0, 0), (5, 5), (5, -5), (-5, 5)):
@@ -56,6 +65,7 @@ def dice(fb, x, y, c, bg=0):
 
 
 def gamepad(fb, x, y, c, bg=0):
+    """Draw the gamepad icon."""
     # filled pad; d-pad and buttons are cut out in the background colour
     fb.ellipse(x - 7, y + 1, 6, 7, c, True)
     fb.ellipse(x + 7, y + 1, 6, 7, c, True)
@@ -67,6 +77,7 @@ def gamepad(fb, x, y, c, bg=0):
 
 
 def snake(fb, x, y, c, bg=0):
+    """Draw the snake icon."""
     for sx, sy in ((-10, 6), (-6, 6), (-2, 6), (-2, 2), (-2, -2),
                    (2, -2), (6, -2), (6, -6)):
         fb.fill_rect(x + sx, y + sy, 4, 4, c)
@@ -74,6 +85,7 @@ def snake(fb, x, y, c, bg=0):
 
 
 def truck(fb, x, y, c, bg=0):
+    """Draw the truck icon."""
     # filled pickup truck; windows and wheel hubs cut out in bg
     fb.fill_rect(x - 11, y - 2, 22, 7, c)        # body
     fb.fill_rect(x - 2, y - 9, 10, 8, c)         # cabin
@@ -86,6 +98,7 @@ def truck(fb, x, y, c, bg=0):
 
 
 def defender(fb, x, y, c, bg=0):
+    """Draw the defender icon."""
     from core.ui import arc
     fb.ellipse(x, y + 3, 3, 3, c, True)                   # core
     arc(fb, x, y + 3, 8, 2, 55, 125, c, 5)                # paddle (bottom)

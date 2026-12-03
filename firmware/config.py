@@ -1,4 +1,4 @@
-# Hardware + behaviour configuration. Change pins here only.
+"""Hardware + behaviour configuration. Change pins here only."""
 
 # --- Display: GC9A01 1.28" 240x240 round, on SPI1 ---
 DISPLAY_SPI_ID = 1
@@ -7,9 +7,12 @@ DISPLAY_MOSI = 11
 DISPLAY_CS = 9
 DISPLAY_DC = 8
 DISPLAY_RST = 12
-DISPLAY_MISO = 28          # unused by the display; reserved so SPI1 doesn't grab GP8 (DC)
-DISPLAY_BL = None         # this module has no BL pin (backlight always on); GPIO number to enable PWM
-DISPLAY_BAUD = 40_000_000  # requested; this MicroPython build caps SPI at 24 MHz (clk_peri 48 MHz)
+# MISO is unused by the display; reserved so SPI1 doesn't grab GP8 (DC)
+DISPLAY_MISO = 28
+# this module has no BL pin (backlight always on); a GPIO number enables PWM
+DISPLAY_BL = None
+# requested; this MicroPython build caps SPI at 24 MHz (clk_peri 48 MHz)
+DISPLAY_BAUD = 40_000_000
 DISPLAY_ROTATION = 0       # 0..3 (90 degree steps)
 DISPLAY_BGR = True         # flip if red and blue are swapped
 
@@ -17,7 +20,7 @@ DISPLAY_BGR = True         # flip if red and blue are swapped
 ENC_CLK = 14
 ENC_DT = 15
 ENC_SW = 13
-ENC_STEPS_PER_DETENT = 2   # this module rests at both 00 and 11 (verified on hardware)
+ENC_STEPS_PER_DETENT = 2   # rests at both 00 and 11 (verified on hardware)
 LONG_PRESS_MS = 600
 DEBOUNCE_MS = 20
 
@@ -26,8 +29,8 @@ LINK_TIMEOUT_MS = 3000     # no data for this long => PC Stats disabled
 
 # --- Main loop ---
 FPS = 30
-DEBUG_PERF = False         # print frame time per app + free memory over USB every 2 s
-CPU_FREQ = 250_000_000     # RP2040 overclock (default 125 MHz); halves drawing time
+DEBUG_PERF = False         # print frame time + free memory over USB every 2 s
+CPU_FREQ = 250_000_000     # overclock (default 125 MHz); halves drawing time
 
 # --- Defaults for user settings (saved in settings.json on the Pico) ---
 DEFAULT_SETTINGS = {
@@ -41,7 +44,7 @@ DEFAULT_SETTINGS = {
     "timer_s": 300,        # last countdown timer length, seconds
     "snake_best": 0,       # Snake high score
     "defender_best": 0,    # Core Defender high score
-    "offroad": {},         # Orbit OffRoad: best times (and later medals, coins)
+    "offroad": {},         # Orbit OffRoad: unlocks, best places and times
 }
 
 # Length of one Pomodoro "minute" in ms. Set to e.g. 5000 to test quickly.

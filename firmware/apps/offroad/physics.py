@@ -1,14 +1,15 @@
-# Orbit OffRoad truck physics, in polar coordinates around the planet.
-#
-# Position: angle `a` (degrees, clockwise) and distance `r` from the
-# planet centre. On the ground the truck follows the surface with speed
-# `v` (px/s along it). In the air it is a free body: gravity pulls toward
-# the centre and its own speed carries it around (vt = sideways, vr =
-# outward). `tilt` is the body angle relative to the local "up"
-# (+ = nose up); on the ground it follows the slope, in the air the player
-# leans it. The landing angle decides perfect / ok / rough / crash.
-#
-# All tuning values are here, in px and seconds.
+"""Orbit OffRoad truck physics, in polar coordinates around the planet.
+
+Position: angle `a` (degrees, clockwise) and distance `r` from the
+planet centre. On the ground the truck follows the surface with speed
+`v` (px/s along it). In the air it is a free body: gravity pulls toward
+the centre and its own speed carries it around (vt = sideways, vr =
+outward). `tilt` is the body angle relative to the local "up"
+(+ = nose up); on the ground it follows the slope, in the air the player
+leans it. The landing angle decides perfect / ok / rough / crash.
+
+All tuning values are here, in px and seconds.
+"""
 
 import math
 from core.ui import D2R, clamp, ang_diff
@@ -26,42 +27,49 @@ LEVEL_MAX = 6
 AIR_K = 1.5            # drag per px/s of speed (everywhere)
 ROLL = 10.0            # rolling friction, px/s^2
 ENGINE_MAX = 240.0     # full gas force when slow, px/s^2 (x grip: ice spins)
+# full gas power: force x speed (balances drag at top speed)
 POWER = LEVEL_MAX * SPEED_STEP * (LEVEL_MAX * SPEED_STEP * AIR_K + ROLL)
-                       # full gas power: force x speed (balances drag at top)
 # share of the power per gas level, so each click adds SPEED_STEP on the flat
 GAS_POWER = (0.0, 0.0368, 0.1255, 0.2662, 0.4589, 0.7035, 1.0)
 BRAKE = 240.0          # full brake (level LEVEL_MIN), px/s^2
 MUD_K = 4.2            # extra drag per px/s in mud: ~40 px/s at full gas
 GAS_LAG = 0.8          # s x (1 - grip): on ice the engine answers late
 V_MAX = 150.0          # px/s, safety limit on the ground
-SLIDE_S = 1.0          # s of sliding after a landing, x (1 - grip): on ice
-                       # the wheels only grip again after this
+# s of sliding after a landing, x (1 - grip): on ice the wheels only grip
+# again after this
+SLIDE_S = 1.0
 JUMP_BASE = 50.0       # outward speed added by a jump, px/s ...
 JUMP_SPEED = 0.6       # ... plus this x the truck's speed: fast = long jump
-JUMP_BUFFER = 0.25     # s: a click this long before touching down jumps
-                       # again right on landing (chain jumps)
+# s: a click this long before touching down jumps again right on landing
+# (chain jumps)
+JUMP_BUFFER = 0.25
 R_MAX = 112            # soft ceiling: the screen edge is at 119
 LEAN_STEP = 15         # degrees per knob click in the air
 PREDICT_STEP = 0.01    # s, landing-spot prediction at takeoff
 PREDICT_MAX = 3.0      # s, longest flight considered
 TAKEOFF_GAP = 0.6      # px the ground must fall away before we fly
-WALL = 55              # degrees (= tracks.STEEP): ground steeper than this ahead is a wall
+# degrees (= tracks.STEEP): ground steeper than this ahead is a wall
+WALL = 55
 BUMP_V = 20.0          # px/s: slower than this a wall only bounces you back
-TIP_MAX = 350.0        # deg/s: rolling slowly off a ledge (ground dropping
-TIP_V = 100.0          # steeper than WALL) tips the nose down; no tipping
-                       # from TIP_V px/s on (you fly off instead)
+# rolling slowly off a ledge (ground dropping steeper than WALL) tips the
+# nose down at up to TIP_MAX deg/s; no tipping from TIP_V px/s on (you fly
+# off instead)
+TIP_MAX = 350.0
+TIP_V = 100.0
 TIP_G = 260.0          # gravity TIP_MAX is set for (desert)
 KICK_DEG = 65.0        # leaving a 30 degree ramp at top speed pitches the
 KICK_MAX = 65.0        # nose up by this much in total (at most KICK_MAX):
 KICK_TAU = 0.35        # lean forward. The spin fades with this time (s).
 JUMP_POP = 35.0        # a click jump kicks like a ramp this much steeper
-LEDGE_VT = 30.0        # px/s: at least this forward speed off a ledge, so
-                       # the truck clears the drop instead of sliding down it
+# px/s: at least this forward speed off a ledge, so the truck clears the
+# drop instead of sliding down it
+LEDGE_VT = 30.0
 
 # Difficulty: name, gyro (auto-levelling in the air, degrees/s toward the
-# landing slope; the player's lean adds on top; Easy only), landing angle limits
-# (perfect / ok / rough, degrees; beyond rough = crash), landing indicator,
-# ramp / jump kick strength (x KICK_DEG), engine heating (x HEAT_RATE)
+# landing slope; the player's lean adds on top; Easy only), landing angle
+# limits (perfect / ok / rough, degrees; beyond rough = crash), landing
+# indicator, ramp / jump kick strength (x KICK_DEG), engine heating
+# (x HEAT_RATE)
 DIFFS = (
     ("EASY", 60.0, 12, 25, 50, True, 0.6, 0.7),
     ("NORMAL", 0.0, 8, 16, 30, False, 1.0, 1.0),
@@ -75,14 +83,14 @@ ROUGH_KEEP = 0.5       # speed x on a rough landing
 CRASH_MS = 1000        # tumbling before the respawn
 RESPAWN_BACK = 18      # degrees back from the crash point
 CREST_V = 40.0         # px/s: slower than this never leaves a crest
-CREST_K = 2.0          # takeoff when the ground bends this x faster than
-                       # gravity can bend the path
+# takeoff when the ground bends this x faster than gravity can bend the path
+CREST_K = 2.0
 FACE_PX = 2.0          # px: flying this far into the ground = hit a face
-LAVA_BACK = 30         # degrees back from a lava pit (or cracks): room to
-                       # speed up
+LAVA_BACK = 30         # degrees back from a lava pit / cracks: run-up
 GAP_BACK = 30          # ...and this much more before a lava gap's ramp
-CRACK_V = 56.0         # px/s: cracked ground breaks under a faster truck
-                       # (gas 3 is 48 on the flat): slow down or jump it
+# px/s: cracked ground breaks under a faster truck (gas 3 is 48 on the
+# flat): slow down or jump it
+CRACK_V = 56.0
 
 BOOST_S = 1.0          # boost pad: this long (s)...
 BOOST_ENGINE = 1.6     # ...the engine has this x full power
@@ -100,6 +108,8 @@ LAND_NONE, LAND_PERFECT, LAND_OK, LAND_ROUGH, LAND_CRASH = range(5)
 
 
 class Truck:
+    """One truck's state and physics; step() advances it."""
+
     def __init__(self, track, angle, diff=NORMAL):
         self.track = track
         (self.diff_name, self.gyro, self.perfect, self.ok, self.rough,
@@ -116,6 +126,7 @@ class Truck:
         self.last_land = LAND_NONE   # set on each landing, read by the game
 
     def respawn(self, angle):
+        """Put the truck standing still on the ground at `angle`."""
         self.a = angle % 360
         self.r = self.track.surface(self.a)
         self.v = 0.0
@@ -136,6 +147,7 @@ class Truck:
 
     # ---------- input ----------
     def knob(self, steps):
+        """Knob clicks: the gas on the ground, the lean in the air."""
         if self.state == GROUND:
             self.level = clamp(self.level + steps, LEVEL_MIN, LEVEL_MAX)
         elif self.state == AIR:
@@ -148,6 +160,8 @@ class Truck:
         self.level = clamp(self.level + steps, LEVEL_MIN, LEVEL_MAX)
 
     def jump(self):
+        """Jump now (on the ground) or right on landing (in the air); True if
+        it jumped."""
         if self.state == AIR:
             self.jump_buf = JUMP_BUFFER      # jump again when we land
             return False
@@ -182,7 +196,9 @@ class Truck:
             self.heat -= (1 - HEAT_RESTART) / STALL_S * h
         else:
             r = HEAT_RATE[self.level - LEVEL_MIN]
-            self.heat = max(0.0, self.heat + r * (self.heat_k if r > 0 else 1) * h)
+            if r > 0:
+                r *= self.heat_k
+            self.heat = max(0.0, self.heat + r * h)
             if self.heat >= 1:
                 self.heat = 1.0
                 self.stall = STALL_S
@@ -216,11 +232,13 @@ class Truck:
             else:
                 gas = max(0.0, self.gas)           # (fractional while it lags)
                 i = min(int(gas), LEVEL_MAX - 1)
-                gas = GAS_POWER[i] + (GAS_POWER[i + 1] - GAS_POWER[i]) * (gas - i)
+                g0 = GAS_POWER[i]
+                gas = g0 + (GAS_POWER[i + 1] - g0) * (gas - i)
                 k = BOOST_ENGINE if self.boost > 0 and gas > 0 else 1.0
                 # (full grip-limited pull when slow at any gas: gas 1 pulls
                 # away and crawls up hills; the gas sets the power)
-                force = min(ENGINE_MAX * grip * k, gas * k * POWER / max(1.0, abs(v)))
+                force = min(ENGINE_MAX * grip * k,
+                            gas * k * POWER / max(1.0, abs(v)))
                 brake = BRAKE * grip * max(0.0, -self.gas) / -LEVEL_MIN
             drag = tr.drag + (MUD_K if kd == MUD else 0.0)
             if self.slide <= 0:                    # (a slide keeps its speed)
@@ -270,8 +288,9 @@ class Truck:
                 self.tilt = s
                 self._take_off()
                 # gravity tips the truck: slower in low gravity
-                self.tip += TIP_MAX * tr.g / TIP_G * max(0.0, 1 - abs(self.v) / TIP_V) * (
-                    1 if self.v > 0 else -1)
+                tip = TIP_MAX * tr.g / TIP_G * max(0.0,
+                                                   1 - abs(self.v) / TIP_V)
+                self.tip += tip if self.v > 0 else -tip
                 return 0.0
             nr = self.r + (vr + (vt * vt / self.r - tr.g) * h) * h
             ground = tr.surface(na)
@@ -280,8 +299,9 @@ class Truck:
             gn = tr.ground_slope(na, sn)
             bend = (s - gn) * k / h                             # deg/s
             hold = tr.g / max(abs(self.v), 1.0) / D2R
-            if nr > ground + TAKEOFF_GAP or (nr > ground and abs(self.v) > CREST_V
-                                             and bend > hold * CREST_K):
+            if nr > ground + TAKEOFF_GAP or (
+                    nr > ground and abs(self.v) > CREST_V and
+                    bend > hold * CREST_K):
                 # ...the ground falls away faster than we do: take off
                 self.a, self.r = na, nr
                 self.vt, self.vr = vt, vr + (vt * vt / self.r - tr.g) * h
@@ -331,7 +351,8 @@ class Truck:
         # a faster truck (spin * KICK_TAU = total degrees)
         k = 1 if self.v >= 0 else -1
         up = max(0.0, self.tilt * k) + pop
-        kick = min(KICK_MAX, KICK_DEG * up / 30 * abs(self.v) / (LEVEL_MAX * SPEED_STEP))
+        kick = KICK_DEG * up / 30 * abs(self.v)
+        kick = min(KICK_MAX, kick / (LEVEL_MAX * SPEED_STEP))
         kick *= self.kick
         self.spin = kick / KICK_TAU * k
         tr = self.track

@@ -1,15 +1,16 @@
-# Rotary encoder (KY-040 style) with push button.
-# Rotation is decoded in *hard* IRQs with a quadrature state table
-# (bounce-tolerant). Each time the knob reaches a rest state (a detent) the
-# counted steps are rounded to whole clicks and the remainder is cleared, so a
-# stray bounce can never leave the count half a click off (which used to make
-# the next click in the other direction do nothing).
-# Hard IRQs run immediately on each edge, even while the
-# CPU is busy in a long C call such as the 47 ms SPI frame transfer; soft IRQs
-# would be delayed and miss intermediate states.
-# The button is polled + debounced from the main loop.
-#
-# Call poll() every loop; it returns a list of (event, value) tuples.
+"""Rotary encoder (KY-040 style) with push button.
+Rotation is decoded in *hard* IRQs with a quadrature state table
+(bounce-tolerant). Each time the knob reaches a rest state (a detent) the
+counted steps are rounded to whole clicks and the remainder is cleared, so a
+stray bounce can never leave the count half a click off (which used to make
+the next click in the other direction do nothing).
+Hard IRQs run immediately on each edge, even while the
+CPU is busy in a long C call such as the 47 ms SPI frame transfer; soft IRQs
+would be delayed and miss intermediate states.
+The button is polled + debounced from the main loop.
+
+Call poll() every loop; it returns a list of (event, value) tuples.
+"""
 
 import time
 import micropython
@@ -27,6 +28,9 @@ _TRANS = (0, -1, 1, _SKIP,
 
 
 class Encoder:
+    """KY-040 rotary encoder with push button: rotation from hard IRQs, the
+    button debounced in poll()."""
+
     def __init__(self, clk, dt, sw, steps_per_detent=4, long_ms=600,
                  debounce_ms=20, reverse=False):
         # KY-040 modules usually have pull-ups on CLK/DT but not on SW;
@@ -89,7 +93,8 @@ class Encoder:
         if raw != self._raw:
             self._raw = raw
             self._raw_t = now
-        elif raw != self._stable and time.ticks_diff(now, self._raw_t) >= self.debounce_ms:
+        elif (raw != self._stable and
+              time.ticks_diff(now, self._raw_t) >= self.debounce_ms):
             self._stable = raw
             if raw:
                 self._press_t = now
@@ -102,6 +107,8 @@ class Encoder:
             out.append((LONG, 0))
 
     def poll(self):
+        """Events since the last call: (ROTATE, +-clicks), (CLICK, 0), (LONG,
+        0)."""
         out = []
         d = self._take_detents()
         if d:

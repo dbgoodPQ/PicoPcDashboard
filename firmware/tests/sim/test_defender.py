@@ -1,7 +1,8 @@
-# Core Defender logic: a good player clears levels, an idle player loses,
-# and a paddle swung onto the ball at the last moment still bounces it
-# (the "ball passes through the paddle" bug from phase 8).
-# Run: python firmware/tests/sim/test_defender.py
+"""Core Defender logic: a good player clears levels, an idle player loses,
+and a paddle swung onto the ball at the last moment still bounces it
+(the "ball passes through the paddle" bug from phase 8).
+Run: python firmware/tests/sim/test_defender.py
+"""
 
 import math
 import random
@@ -9,7 +10,7 @@ import random
 import _stubs
 from _stubs import check
 
-import apps.defender as D          # noqa: E402
+import apps.defender as defender          # noqa: E402
 from core.events import CLICK, ROTATE   # noqa: E402
 
 
@@ -39,16 +40,18 @@ class Ctx:
 
 
 def play(aim, max_level=7, max_frames=200000):
-    g = D.DefenderApp(Ctx())
+    g = defender.DefenderApp(Ctx())
     d = _stubs.Display()
     g.render(d)
     g.on_event(CLICK, 0)
     frames = 0
-    while frames < max_frames and g.state != D.OVER and g.level <= max_level:
-        if g.state == D.SERVE:
+    while (frames < max_frames and g.state != defender.OVER and
+           g.level <= max_level):
+        if g.state == defender.SERVE:
             g.on_event(CLICK, 0)
-        if g.state == D.PLAY and aim:
-            g.pad = math.degrees(math.atan2(g.by, g.bx)) % 360 + random.uniform(-15, 15)
+        if g.state == defender.PLAY and aim:
+            g.pad = (math.degrees(math.atan2(g.by, g.bx)) % 360 +
+                     random.uniform(-15, 15))
         g.update(33)
         g.render(d)
         frames += 1
@@ -58,15 +61,16 @@ def play(aim, max_level=7, max_frames=200000):
 random.seed(2)
 print("good player")
 g = play(aim=True)
-check(g.level > 3, "clears several levels (reached %d, score %d)" % (g.level, g.score))
+check(g.level > 3, "clears several levels (reached %d, score %d)"
+      % (g.level, g.score))
 
 print("idle player")
 g = play(aim=False)
-check(g.state == D.OVER, "loses all lives (score %d)" % g.score)
+check(g.state == defender.OVER, "loses all lives (score %d)" % g.score)
 check(g.ctx.settings.get("defender_best") == g.score, "best score saved")
 
 print("late swing")
-g = D.DefenderApp(Ctx())
+g = defender.DefenderApp(Ctx())
 g.on_event(CLICK, 0)
 g.on_event(CLICK, 0)
 g.pad = 130.0                       # 40 degrees away from the ball
@@ -76,7 +80,7 @@ for f in range(30):
     if f == 3:
         g.on_event(ROTATE, -3)      # swing onto the ball (130 -> 94)
     g.update(33)
-    if g.state != D.PLAY:
+    if g.state != defender.PLAY:
         break
     if g.vy > 0:
         bounced = True

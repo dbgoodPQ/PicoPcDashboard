@@ -1,6 +1,7 @@
-# Stand-ins for the MicroPython-only modules so the firmware can run under
-# plain CPython (no Pico needed). Import this first in every sim test.
-# Drawing calls are accepted and ignored: these tests check logic, not pixels.
+"""Stand-ins for the MicroPython-only modules so the firmware can run under
+plain CPython (no Pico needed). Import this first in every sim test.
+Drawing calls are accepted and ignored: these tests check logic, not pixels.
+"""
 
 import os
 import sys
@@ -71,6 +72,7 @@ machine.disable_irq = lambda: 0
 machine.enable_irq = lambda state: None
 sys.modules["machine"] = machine
 
+
 # ---- select.poll (missing on Windows): stdin never has data ----
 class _Poll:
     def register(self, *a):
@@ -129,7 +131,8 @@ class Link:
 
 
 def temp_settings_file():
-    """Point core.settings at a throwaway file so tests never touch real data."""
+    """Point core.settings at a throwaway file (tests never touch real
+    data)."""
     import core.settings as cs
     fd, path = tempfile.mkstemp(suffix=".json")
     os.close(fd)

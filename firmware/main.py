@@ -1,4 +1,4 @@
-# Pico PC Dashboard - entry point (runs automatically on boot).
+"""Pico PC Dashboard - entry point (runs automatically on boot)."""
 
 import gc
 import sys
@@ -12,11 +12,12 @@ display = None
 
 
 def init_display():
-    """Create the display first so its 115 KB framebuffer gets a contiguous block."""
+    """Create the display first: its 115 KB framebuffer needs one block."""
     global display
     from drivers.gc9a01 import GC9A01
-    display = GC9A01(config.DISPLAY_SPI_ID, config.DISPLAY_SCK, config.DISPLAY_MOSI,
-                     config.DISPLAY_CS, config.DISPLAY_DC, config.DISPLAY_RST,
+    display = GC9A01(config.DISPLAY_SPI_ID, config.DISPLAY_SCK,
+                     config.DISPLAY_MOSI, config.DISPLAY_CS, config.DISPLAY_DC,
+                     config.DISPLAY_RST,
                      bl=config.DISPLAY_BL, baudrate=config.DISPLAY_BAUD,
                      rotation=config.DISPLAY_ROTATION, bgr=config.DISPLAY_BGR,
                      miso=config.DISPLAY_MISO)
@@ -24,13 +25,15 @@ def init_display():
 
 
 def _load(module, name):
-    """from module import name, then collect: keeps the heap tidy while booting."""
+    """from module import name, then collect (keeps the boot heap tidy)."""
     obj = getattr(__import__(module, None, None, (name,)), name)
     gc.collect()
     return obj
 
 
 def build():
+    """Create the encoder, PC link, settings, app stack and menus; return the
+    shared Context."""
     Encoder = _load("drivers.encoder", "Encoder")
     SerialLink = _load("core.serial_link", "SerialLink")
     Settings = _load("core.settings", "Settings")
@@ -83,10 +86,11 @@ def build():
     return ctx
 
 
-GC_MIN_SPARE_MS = 12   # collect garbage when at least this much frame time is left
+GC_MIN_SPARE_MS = 12   # collect garbage when this much frame time is left
 
 
 def run():
+    """The main loop: input, background timers, update and draw at ~30 fps."""
     from core import ui
     ctx = build()
     gc.collect()
@@ -167,6 +171,7 @@ def log_error(e):
 
 
 def show_error(e):
+    """Show a crash message on the screen (when the display works)."""
     if display is None:  # failed before the screen was set up
         return
     from core import ui
@@ -182,6 +187,8 @@ def show_error(e):
 
 
 def wait_and_restart():
+    """Restart after a click on the knob, or by itself after RESTART_AFTER_MS.
+    """
     sw = machine.Pin(config.ENC_SW, machine.Pin.IN, machine.Pin.PULL_UP)
     t0 = time.ticks_ms()
     while sw.value() == 0:  # still held from before: wait for release

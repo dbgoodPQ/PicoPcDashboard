@@ -1,17 +1,18 @@
-# Phase 8: Core Defender.
-#
-# A glowing core sits in the centre. Your paddle orbits close around it and
-# rings of blocks surround it. Knock the ball outward to break the blocks;
-# the screen edge bounces it back. If the ball gets past the paddle and hits
-# the core you lose a life. Clear every block to reach the next level.
-#
-# Rotate = move paddle (also aims before launch)
-# Click = start / launch / pause / resume / play again
-# Long press = back to the Games ring (game pauses)
-#
-# Rendering uses partial updates: each frame pushes only the ball, the
-# paddle, the core, blocks that were hit and anything the ball's erase
-# rectangle touched (neighbouring blocks, wall, HUD).
+"""Phase 8: Core Defender.
+
+A glowing core sits in the centre. Your paddle orbits close around it and
+rings of blocks surround it. Knock the ball outward to break the blocks;
+the screen edge bounces it back. If the ball gets past the paddle and hits
+the core you lose a life. Clear every block to reach the next level.
+
+Rotate = move paddle (also aims before launch)
+Click = start / launch / pause / resume / play again
+Long press = back to the Games ring (game pauses)
+
+Rendering uses partial updates: each frame pushes only the ball, the
+paddle, the core, blocks that were hit and anything the ball's erase
+rectangle touched (neighbouring blocks, wall, HUD).
+"""
 
 import math
 import random
@@ -94,6 +95,8 @@ def _pattern(level):
 
 
 class DefenderApp(App):
+    """Core Defender: keep the ball off the core with a paddle on the ring."""
+
     name = "Defender"
     color = COLOR
     icon = staticmethod(icons.defender)
@@ -306,7 +309,8 @@ class DefenderApp(App):
         return self.state in (SERVE, PLAY, PAUSED)
 
     def _pad_rect(self, a):
-        return ui.arc_bbox(CX, CY, PAD_R_OUT, PAD_THICK, a - PAD_HW, a + PAD_HW)
+        return ui.arc_bbox(CX, CY, PAD_R_OUT, PAD_THICK, a - PAD_HW,
+                           a + PAD_HW)
 
     def _seg_angles(self, ri, seg):
         n = RINGS[ri][2]
@@ -408,7 +412,8 @@ class DefenderApp(App):
         self._band(fb, 70)
         ui.text(fb, "CORE", CX, CY - 22, COLOR, 3)
         ui.text(fb, "DEFENDER", CX, CY + 2, COLOR, 2)
-        ui.text(fb, "best %d   click: start" % self._best(), CX, CY + 24, ui.GREY)
+        ui.text(fb, "best %d   click: start" % self._best(), CX, CY + 24,
+                ui.GREY)
 
     def _draw_overlay(self, fb):
         st = self.state
@@ -438,7 +443,8 @@ class DefenderApp(App):
             self._hud_dirty = False
             self._draw_all(fb)
             display.show()
-            self._prev_ball = self._ball_rect() if self._ball_visible() else None
+            self._prev_ball = (self._ball_rect() if self._ball_visible()
+                               else None)
             self._prev_ball_pos = (self.bx, self.by)
             self._prev_pad = self.pad
             return

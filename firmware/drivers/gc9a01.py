@@ -1,8 +1,9 @@
-# Minimal GC9A01 (240x240 round) driver with a full RGB565 framebuffer.
-# Draw into `display.fb` (a framebuf.FrameBuffer), then call `display.show()`.
-#
-# Note: the panel expects big-endian RGB565, framebuf stores little-endian.
-# Use core.ui.rgb() to build colours - it returns byte-swapped values.
+"""Minimal GC9A01 (240x240 round) driver with a full RGB565 framebuffer.
+Draw into `display.fb` (a framebuf.FrameBuffer), then call `display.show()`.
+
+Note: the panel expects big-endian RGB565, framebuf stores little-endian.
+Use core.ui.rgb() to build colours - it returns byte-swapped values.
+"""
 
 import time
 import framebuf
@@ -64,17 +65,21 @@ _INIT = (
     (0x29, b"", 20),   # display on
 )
 
-# MADCTL values per rotation (MY=0x80, MX=0x40, MV=0x20), BGR bit added separately.
+# MADCTL values per rotation (MY=0x80, MX=0x40, MV=0x20); the BGR bit is
+# added separately.
 # Rotation 0 = no mirroring (verified on hardware: 0x40 mirrored the text).
 _ROTATIONS = (0x00, 0x60, 0xC0, 0xA0)
 _BGR = 0x08
 
 
 class GC9A01:
+    """GC9A01 240x240 round display on SPI, with a full RGB565 framebuffer in
+    `fb`."""
+
     def __init__(self, spi_id, sck, mosi, cs, dc, rst, bl=None,
                  baudrate=40_000_000, rotation=0, bgr=True, miso=None):
-        # The SPI peripheral always claims a MISO pin; its default (GP8 on SPI1)
-        # collides with DC, so park it on an unused pin instead.
+        # The SPI peripheral always claims a MISO pin; its default (GP8 on
+        # SPI1) collides with DC, so park it on an unused pin instead.
         kw = {"miso": Pin(miso)} if miso is not None else {}
         self.spi = SPI(spi_id, baudrate=baudrate, polarity=0, phase=0,
                        sck=Pin(sck), mosi=Pin(mosi), **kw)
@@ -90,7 +95,8 @@ class GC9A01:
         # Allocate the big buffer first, while the heap is still unfragmented
         self.buffer = bytearray(WIDTH * HEIGHT * 2)
         self._mv = memoryview(self.buffer)
-        self.fb = framebuf.FrameBuffer(self.buffer, WIDTH, HEIGHT, framebuf.RGB565)
+        self.fb = framebuf.FrameBuffer(self.buffer, WIDTH, HEIGHT,
+                                       framebuf.RGB565)
 
         self._win = b"\x00\x00\x00\xEF"  # 0..239
         self._reset()
@@ -121,9 +127,11 @@ class GC9A01:
         time.sleep_ms(120)
 
     def rotation(self, r, bgr=True):
+        """Set the panel rotation (0..3, 90 degree steps)."""
         self._cmd(0x36, bytes((_ROTATIONS[r & 3] | (_BGR if bgr else 0),)))
 
     def brightness(self, percent):
+        """Set the backlight (0..100 %) when it has a PWM pin."""
         if self._bl is None:
             return
         percent = max(0, min(100, int(percent)))

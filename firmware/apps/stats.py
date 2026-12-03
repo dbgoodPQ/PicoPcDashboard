@@ -1,8 +1,9 @@
-# PC stats from the host agent (phase 1 + phase 4).
-# Rotate = change page, long press = back.
-# A page only appears when the agent sends its data (e.g. no Battery page
-# on a desktop). Disk / network history is recorded in the background so
-# the graphs are already filled when you open them.
+"""PC stats from the host agent (phase 1 + phase 4).
+Rotate = change page, long press = back.
+A page only appears when the agent sends its data (e.g. no Battery page
+on a desktop). Disk / network history is recorded in the background so
+the graphs are already filled when you open them.
+"""
 
 from core.app import App
 from core.events import ROTATE
@@ -28,6 +29,7 @@ NET_RX, NET_TX = ui.CYAN, ui.YELLOW
 
 
 def fmt_rate(kbs):
+    """A KB/s rate as text, in KB/s or MB/s."""
     if kbs < 1000:
         return "%d KB/s" % kbs
     mbs = kbs / 1024
@@ -37,6 +39,9 @@ def fmt_rate(kbs):
 
 
 class StatsApp(App):
+    """PC stats pages (CPU, RAM, GPU, disk, network, battery) from the agent.
+    """
+
     name = "PC Stats"
     color = ui.CYAN
     icon = staticmethod(icons.stats)
@@ -49,10 +54,11 @@ class StatsApp(App):
         self.gpu = 0.0
         self.bat = 0.0
         self._last_rx = 0
-        self.hist = {k: [0] * HIST_LEN for k in ("disk_r", "disk_w", "net_rx", "net_tx")}
+        self.hist = {k: [0] * HIST_LEN
+                     for k in ("disk_r", "disk_w", "net_rx", "net_tx")}
         self._layout = None     # (page, pages) drawn in full; None = redraw
         self._gauges = {}       # r_out -> (pct, colour) as drawn
-        self._texts = {}        # slot -> (text, cx, cy, colour, scale) as drawn
+        self._texts = {}        # slot -> (text, cx, cy, colour, scale)
         self._rx_drawn = -1
         self._dirty = None
         self._fb = None

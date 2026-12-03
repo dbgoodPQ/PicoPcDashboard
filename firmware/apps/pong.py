@@ -1,15 +1,16 @@
-# Phase 2: Ring Pong vs computer.
-#
-# The arena is the round screen. You defend the bottom half of the ring with
-# the cyan paddle, the CPU defends the top half with the red one. If the ball
-# reaches the ring in your half and your paddle isn't there, the CPU scores.
-# Where the ball hits your paddle decides where it lands on the CPU's side.
-#
-# Rotate = move paddle, click = start / pause / resume / play again,
-# long press = back to menu (game pauses).
-#
-# Rendering uses partial updates: only the rectangles that changed (ball,
-# paddles) are pushed to the display each frame.
+"""Phase 2: Ring Pong vs computer.
+
+The arena is the round screen. You defend the bottom half of the ring with
+the cyan paddle, the CPU defends the top half with the red one. If the ball
+reaches the ring in your half and your paddle isn't there, the CPU scores.
+Where the ball hits your paddle decides where it lands on the CPU's side.
+
+Rotate = move paddle, click = start / pause / resume / play again,
+long press = back to menu (game pauses).
+
+Rendering uses partial updates: only the rectangles that changed (ball,
+paddles) are pushed to the display each frame.
+"""
 
 import math
 import random
@@ -52,6 +53,8 @@ YOU, CPU = 0, 1
 
 
 class PongApp(App):
+    """Ring Pong against the computer."""
+
     name = "Pong"
     color = ui.GREEN
     icon = staticmethod(icons.pong)
@@ -194,7 +197,8 @@ class PongApp(App):
                 if r2 >= R_GONE * R_GONE:
                     self._point()
                     return
-            elif r2 >= R_HIT * R_HIT and self.bx * self.vx + self.by * self.vy > 0:
+            elif (r2 >= R_HIT * R_HIT and
+                  self.bx * self.vx + self.by * self.vy > 0):
                 self._at_ring(r2)
 
     def _at_ring(self, r2):

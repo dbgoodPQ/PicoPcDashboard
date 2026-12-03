@@ -1,10 +1,11 @@
-# Orbit OffRoad planets.
-#
-# A planet is a disc of radius R0 with terrain on top: a height (px above
-# R0) for every degree around it. Heights are built from a few smooth
-# "dune" waves plus ramps (a straight rise that ends in a drop, so the
-# truck takes off at the top). Angles: 0 = right, 90 = bottom, 270 = top;
-# the truck drives clockwise (increasing angle) and starts at the top.
+"""Orbit OffRoad planets.
+
+A planet is a disc of radius R0 with terrain on top: a height (px above
+R0) for every degree around it. Heights are built from a few smooth
+"dune" waves plus ramps (a straight rise that ends in a drop, so the
+truck takes off at the top). Angles: 0 = right, 90 = bottom, 270 = top;
+the truck drives clockwise (increasing angle) and starts at the top.
+"""
 
 import math
 from array import array
@@ -16,8 +17,8 @@ WHEELBASE = 12         # px between the truck's wheels
 
 
 SOIL, MUD, BOOST, LAVA, CRACK = range(5)   # surface kinds (per degree)
-STEEP = 55             # degrees: steeper than this is a wall / a drop, not
-                       # ground you stand on
+# degrees: steeper than this is a wall / a drop, not ground you stand on
+STEEP = 55
 BOOST_W = 3            # degrees per boost pad
 PIT_LIP = 6            # px: a lava pit's far rim stands this much higher...
 PIT_TAPER = 12         # ...sloping back down over this many degrees
@@ -29,14 +30,17 @@ LAVA_TOP_C = ui.rgb(255, 210, 0)
 
 
 class Track:
+    """A planet: its ground shape, surface kinds per degree, colours and
+    hazards."""
+
     def __init__(self, name, r0, gravity, laps, dunes, ramps,
                  core_c, soil_c, top_c, grip=1.0,
-                 mud=(), boosts=(), pits=(), shapes=(), gaps=(), land_tol=1.0, drag=0.0,
-                 cracks=()):
+                 mud=(), boosts=(), pits=(), shapes=(), gaps=(),
+                 land_tol=1.0, drag=0.0, cracks=()):
         self.name = name
         self.r0 = r0
         self.g = gravity
-        self.grip = grip          # 1 = normal; lower = ice (slow to change speed)
+        self.grip = grip          # 1 = normal; lower = ice (slow to react)
         self.drag = drag          # ground drag per px/s (sand)
         self.land_tol = land_tol  # x the landing angle limits (ice: stricter)
         self.laps = laps
@@ -46,10 +50,11 @@ class Track:
         self.mud = mud            # (start, length): slows you down
         self.boosts = boosts      # start angles of boost pads
         self.pits = pits          # (start, length, depth): lava, jump it
-        self.gaps = gaps          # (start, length, depth): lava right after
-                                  # a ramp: fly over it fast enough
-        self.cracks = cracks      # (start, length): cracked ground, breaks
-                                  # under a truck faster than CRACK_V
+        # (start, length, depth): lava right after a ramp: fly over it fast
+        self.gaps = gaps
+        # (start, length): cracked ground, breaks under a truck faster than
+        # CRACK_V
+        self.cracks = cracks
         h = array("f", [0.0] * 360)
         for d in range(360):
             a = d * ui.D2R
@@ -114,9 +119,11 @@ class Track:
         return h[i] + (h[(i + 1) % 360] - h[i]) * f
 
     def kind_at(self, deg):
+        """Surface kind (SOIL, MUD, ...) at angle deg."""
         return self.kind[int(deg % 360)]
 
     def surface(self, deg):
+        """Radius of the ground at angle deg."""
         return self.r0 + self.height(deg)
 
     def slope(self, deg, half=0.5):
@@ -202,6 +209,7 @@ class _Rand:
         self.x = (seed * 7919 + 1) & 0x7FFFFFFF
 
     def n(self, m):
+        """Next random integer, 0..m-1."""
         self.x = (self.x * 1103515245 + 12345) & 0x7FFFFFFF
         return (self.x >> 8) % m
 
@@ -225,8 +233,9 @@ def random_layout(spec, seed):
 # land, C = cracks, A = a trap's approach (no landings there: time to slow
 # down or jump), B = blocked by the planet (lava pits and the run-up to
 # them), P = where a fast hop over a pit comes down, G = a lava-gap ramp
-# (not in P: landing on its face, you are too slow to clear the gap). A hill may stand in an approach (you take it slowly),
-# landing zones may overlap each other and run past the finish line.
+# (not in P: landing on its face, you are too slow to clear the gap). A hill
+# may stand in an approach (you take it slowly), landing zones may overlap
+# each other and run past the finish line.
 _CLASH = {"H": "HLCB", "L": "HCAB", "C": "HLCB", "A": "LB", "G": "P"}
 
 
@@ -267,7 +276,8 @@ def _try_layout(spec, rnd):
                     ok("L", end, end + hill[-1]) and
                     # (a steep wave under the run-in or the start of the
                     # hill makes it a wall)
-                    not _steep(spec, x - RUN_IN, min(end, x + 12), HILL_SLOPE)):
+                    not _steep(spec, x - RUN_IN, min(end, x + 12),
+                               HILL_SLOPE)):
                 add("H", x - RUN_IN, end)
                 add("L", end, end + hill[-1])
                 hills.append((i, (START + x) % 360))
@@ -277,7 +287,8 @@ def _try_layout(spec, rnd):
             x = LAP_CLEAR + rnd.n(room - CRACK_W)
             end = x + CRACK_W + 3
             if (ok("C", x, end) and ok("A", x - approach, x) and
-                    all(not (x - approach < v and u < x + CRACK_W) for u, v in keep_off) and
+                    all(not (x - approach < v and u < x + CRACK_W)
+                        for u, v in keep_off) and
                     not _steep(spec, x, x + CRACK_W, CRACK_SLOPE)):
                 add("C", x, end)
                 add("A", x - approach, x)
@@ -391,24 +402,28 @@ VOLCANO = dict(
 )
 
 
-
 def desert(hazards=True, seed=None, layout=None):
+    """The Desert planet (a random layout unless seed / layout is given)."""
     return build(DESERT, hazards, seed, layout)
 
 
 def moon(hazards=True, seed=None, layout=None):
+    """The Moon planet (low gravity)."""
     return build(MOON, hazards, seed, layout)
 
 
 def ice(hazards=True, seed=None, layout=None):
+    """The Ice planet (low grip)."""
     return build(ICE, hazards, seed, layout)
 
 
 def jungle(hazards=True, seed=None, layout=None):
+    """The Jungle planet (mud)."""
     return build(JUNGLE, hazards, seed, layout)
 
 
 def volcano(hazards=True, seed=None, layout=None):
+    """The Volcano planet (heavy gravity, lava)."""
     return build(VOLCANO, hazards, seed, layout)
 
 
