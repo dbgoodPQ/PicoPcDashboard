@@ -107,6 +107,15 @@ def dice(fb, x, y, c, bg=0):
         fb.fill_rect(x + dx - 1, y + dy - 1, 3, 3, c)
 
 
+def calc(fb, x, y, c, bg=0):
+    """Draw the calculator icon: a solid body, screen and keys cut out."""
+    fb.fill_rect(x - 8, y - 11, 17, 23, c)
+    fb.fill_rect(x - 5, y - 8, 11, 5, bg)        # screen
+    for r in range(3):
+        for k in range(3):
+            fb.fill_rect(x - 5 + k * 4, y + r * 4, 3, 2, bg)
+
+
 def mine(fb, x, y, c, bg=0):
     """Draw the mine (bomb) icon."""
     # filled ball with spikes; a shine cut out in the background colour

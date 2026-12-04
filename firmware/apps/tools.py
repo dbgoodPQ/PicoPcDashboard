@@ -6,6 +6,7 @@ In a tool:  long press = back to the Tools ring
 Dice: rotate = number of dice (1-4), click = roll
 Coin: click = flip (heads / tails counts for this session)
 Pick: rotate = N (2-99), click = random number 1..N
+Calc: a pocket calculator (apps/calc.py, loaded only when opened)
 """
 
 import math
@@ -14,6 +15,7 @@ import time
 from array import array
 from apps.menu import MenuApp
 from core.app import App
+from core.lazy import LazyApp
 from core.events import ROTATE, CLICK
 from core import ui, icons
 
@@ -312,5 +314,7 @@ class ToolsApp(MenuApp):
     icon = staticmethod(icons.wrench)
 
     def __init__(self, ctx):
-        super().__init__(ctx, [DiceTool(ctx), CoinTool(ctx), PickTool(ctx)],
+        super().__init__(ctx, [DiceTool(ctx), CoinTool(ctx), PickTool(ctx),
+                               LazyApp(ctx, "apps.calc", "CalcTool", "Calc",
+                                       ui.CYAN, icons.calc)],
                          root=False)

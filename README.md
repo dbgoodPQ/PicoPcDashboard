@@ -41,6 +41,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 12b | Asteroid Ring: ship in the centre aimed with the knob (10° per click), click fires (4 shots at most), rocks drift in from the edge and split big → medium → small, waves with more and faster rocks, 3 lives (+1 every 5 waves), shockwave and safe time after a hit, best score | ✅ tested on hardware |
 | 12c | Sky Shield: defend 4 domed cities from falling missiles; the knob moves a crosshair along 4 arcs (past an end: down to the middle of the next arc, the lowest wraps to the top) from high in the sky to just above the cities, click sends an interceptor that bursts there, chain reactions score more, 15 interceptors per wave, split missiles from wave 4, shields on the cities and launcher (once per game), cities damaged then destroyed, launcher out for 5 s once damaged, at most 3 + wave missiles falling at once (8 max), end of wave bonus, a city back every 8000 points | ✅ tested on hardware |
 | 13a | Screen saver: the screen goes black after 5, 10, 15 or 30 idle minutes (Settings > Screen off, default Never); a knob turn or press wakes it (that input only wakes), timer alerts wake it by themselves, games come back paused | ✅ tested on hardware |
+| 13b | Calculator in Tools: a 4 x 5 keypad (rotate = move, click = press), keys follow the round edge, + - x /, = filling the bottom, < (backspace), C, MC / MR / M+, pocket-calculator order (left to right, = repeats), exact decimal maths up to 10 digits, Error on divide by zero or overflow | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -52,7 +53,7 @@ Main menu (ring of icons, turn to pick, click to open):
 | PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery, Claude plan usage (greyed out without the PC agent) |
 | Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad, Round Mines, Asteroid Ring, Sky Shield (best scores / times saved) |
 | Time | sub menu: Pomodoro (focus / break timer), Stopwatch (start / pause / reset), Timer (countdown: set minutes, then seconds; alert at zero from any screen); all keep running in the background |
-| Tools | sub menu: dice, coin flip, random number picker |
+| Tools | sub menu: dice, coin flip, random number picker, calculator |
 | Settings | knob direction, screen off (screen saver), Pomodoro lengths, reset best scores |
 
 Timers running in the background are shown in the centre of the menu.
