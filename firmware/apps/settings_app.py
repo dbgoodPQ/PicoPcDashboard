@@ -1,5 +1,6 @@
 """Settings: rotate = pick item, click = edit/confirm, rotate while editing
 = change value, long press = back (saves).
+"Screen off" steps through SAVER_MIN (0 = Never).
 "Scores" resets the Snake / Defender / Asteroid / Sky Shield best scores:
 click, turn to YES, click.
 """
@@ -11,6 +12,7 @@ from core import ui, icons
 # (label, key, kind, min, max, step, choices-or-format)
 ITEMS = (
     ("Knob dir", "enc_reverse", "bool", 0, 1, 1, ("Normal", "Reversed")),
+    ("Screen off", "saver_min", "pick", 0, 0, 1, None),
     ("Focus", "pomo_focus", "int", 5, 60, 5, "%d min"),
     ("Break", "pomo_short", "int", 1, 15, 1, "%d min"),
     ("Long break", "pomo_long", "int", 5, 30, 5, "%d min"),
@@ -18,6 +20,7 @@ ITEMS = (
     ("Auto next", "pomo_auto", "bool", 0, 1, 1, ("Off", "On")),
     ("Scores", None, "reset", 0, 1, 1, ("NO", "YES")),
 )
+SAVER_MIN = (5, 10, 15, 30, 0)     # minutes; 0 = never
 SCORE_KEYS = ("snake_best", "defender_best", "asteroid_best",
               "skyshield_best")
 
@@ -53,6 +56,10 @@ class SettingsApp(App):
             elif kind == "bool":
                 s.set(key, not s.get(key))
                 self.ctx.apply_settings()
+            elif kind == "pick":
+                v = s.get(key)
+                i = SAVER_MIN.index(v) if v in SAVER_MIN else 0
+                s.set(key, SAVER_MIN[(i + val) % len(SAVER_MIN)])
             else:
                 s.set(key, max(lo, min(hi, s.get(key) + val * step)))
                 self.ctx.apply_settings()
@@ -94,7 +101,10 @@ class SettingsApp(App):
         else:
             ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360,
                    accent if self.editing else ui.DARK, 6)
-            vs = choices[int(v)]
+            if kind == "pick":
+                vs = "%d min" % v if v else "Never"
+            else:
+                vs = choices[int(v)]
 
         ui.text(fb, "SETTINGS", ui.CX, 40, ui.GREY)
         ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)

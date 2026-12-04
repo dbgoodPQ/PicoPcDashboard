@@ -52,6 +52,7 @@ class AppManager:
         self.stack = []
         self._last_app = None   # app drawn last frame (for frame_key skipping)
         self._last_key = None
+        self.alerts = 0         # bring_to_front calls (wake the screen)
 
     @property
     def top(self):
@@ -73,11 +74,19 @@ class AppManager:
 
     def bring_to_front(self, app):
         """Show `app` now (e.g. a timer alert); back returns to here."""
+        self.alerts += 1
         if self.top is app:
             return
         if app in self.stack:
             self.stack.remove(app)
         self.push(app)
+
+    def refresh(self):
+        """Redraw the top app in full, as when coming back to it (games
+        pause)."""
+        self._last_app = None
+        if self.stack:
+            self.stack[-1].enter()
 
     def on_event(self, evt, val):
         """Send an input event to the top app."""

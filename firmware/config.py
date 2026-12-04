@@ -35,6 +35,7 @@ CPU_FREQ = 250_000_000     # overclock (default 125 MHz); halves drawing time
 # --- Defaults for user settings (saved in settings.json on the Pico) ---
 DEFAULT_SETTINGS = {
     "enc_reverse": False,
+    "saver_min": 0,        # screen off after this many idle minutes, 0 never
     "pong_level": 1,       # 0 Easy, 1 Normal, 2 Hard
     "pomo_focus": 25,      # minutes
     "pomo_short": 5,

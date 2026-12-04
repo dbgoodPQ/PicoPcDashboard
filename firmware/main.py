@@ -58,6 +58,7 @@ def build():
     apps = AppManager()
     ctx = Context(display, encoder, link, settings, apps)
     ctx.apply_settings()
+    ctx.saver = _load("core.saver", "ScreenSaver")(ctx)
 
     pomodoro = PomodoroApp(ctx)
     ctx.pomodoro = pomodoro.timer
@@ -137,11 +138,15 @@ def run():
 
 
 def step(ctx, dt):
-    """One frame: input, background tasks, simulation, drawing."""
+    """One frame: input, background tasks, simulation, drawing (not while
+    the screen saver has the screen off)."""
     ctx.link.poll()
     for task in ctx.background:
         task.tick()
-    for evt, val in ctx.encoder.poll():
+    events = ctx.saver.filter(ctx.encoder.poll(), dt)
+    if ctx.saver.off:
+        return
+    for evt, val in events:
         ctx.apps.on_event(evt, val)
     ctx.apps.update(dt)
     ctx.apps.render(display)
