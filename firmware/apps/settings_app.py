@@ -1,5 +1,6 @@
 """Settings: rotate = pick item, click = edit/confirm, rotate while editing
 = change value, long press = back (saves).
+The same screen with POMO_ITEMS is the Pomodoro SETUP page.
 "Screen off" steps through SAVER_MIN (0 = Never).
 "Scores" resets the Snake / Defender / Asteroid / Sky Shield best scores:
 click, turn to YES, click.
@@ -13,12 +14,14 @@ from core import ui, icons
 ITEMS = (
     ("Knob dir", "enc_reverse", "bool", 0, 1, 1, ("Normal", "Reversed")),
     ("Screen off", "saver_min", "pick", 0, 0, 1, None),
+    ("Scores", None, "reset", 0, 1, 1, ("NO", "YES")),
+)
+POMO_ITEMS = (
     ("Focus", "pomo_focus", "int", 5, 60, 5, "%d min"),
     ("Break", "pomo_short", "int", 1, 15, 1, "%d min"),
     ("Long break", "pomo_long", "int", 5, 30, 5, "%d min"),
     ("Long after", "pomo_rounds", "int", 2, 6, 1, "%d focus"),
     ("Auto next", "pomo_auto", "bool", 0, 1, 1, ("Off", "On")),
-    ("Scores", None, "reset", 0, 1, 1, ("NO", "YES")),
 )
 SAVER_MIN = (5, 10, 15, 30, 0)     # minutes; 0 = never
 SCORE_KEYS = ("snake_best", "defender_best", "asteroid_best",
@@ -32,8 +35,10 @@ class SettingsApp(App):
     color = ui.GREY
     icon = staticmethod(icons.gear)
 
-    def __init__(self, ctx):
+    def __init__(self, ctx, items=ITEMS, title="SETTINGS"):
         super().__init__(ctx)
+        self.items = items
+        self.title = title
         self.sel = 0
         self.editing = False
         self.confirm = 0   # reset item: 0 = NO, 1 = YES
@@ -46,11 +51,11 @@ class SettingsApp(App):
         self.ctx.settings.save()
 
     def on_event(self, evt, val):
-        label, key, kind, lo, hi, step, choices = ITEMS[self.sel]
+        label, key, kind, lo, hi, step, choices = self.items[self.sel]
         s = self.ctx.settings
         if evt == ROTATE:
             if not self.editing:
-                self.sel = (self.sel + val) % len(ITEMS)
+                self.sel = (self.sel + val) % len(self.items)
             elif kind == "reset":
                 self.confirm = (self.confirm + val) % 2
             elif kind == "bool":
@@ -77,7 +82,7 @@ class SettingsApp(App):
             self.ctx.apps.pop()
 
     def frame_key(self):
-        key = ITEMS[self.sel][1]
+        key = self.items[self.sel][1]
         v = self.ctx.settings.get(key) if key else self._scores()
         return (self.sel, self.editing, self.confirm, v)
 
@@ -86,11 +91,11 @@ class SettingsApp(App):
         return "Snake %d  Def %d" % (g("snake_best"), g("defender_best"))
 
     def draw(self, fb):
-        label, key, kind, lo, hi, step, choices = ITEMS[self.sel]
+        label, key, kind, lo, hi, step, choices = self.items[self.sel]
         accent = ui.YELLOW if self.editing else ui.WHITE
         if kind == "reset":
             self._draw_reset(fb, label, choices, accent)
-            ui.page_dots(fb, len(ITEMS), self.sel)
+            ui.page_dots(fb, len(self.items), self.sel)
             return
         v = self.ctx.settings.get(key)
 
@@ -106,17 +111,17 @@ class SettingsApp(App):
             else:
                 vs = choices[int(v)]
 
-        ui.text(fb, "SETTINGS", ui.CX, 40, ui.GREY)
+        ui.text(fb, self.title, ui.CX, 40, ui.GREY)
         ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)
         ui.text(fb, vs, ui.CX, ui.CY + 12, accent, 3 if len(vs) <= 5 else 2)
         ui.text(fb, "click: done" if self.editing else "click: edit",
                 ui.CX, ui.CY + 46, ui.GREY)
-        ui.page_dots(fb, len(ITEMS), self.sel)
+        ui.page_dots(fb, len(self.items), self.sel)
 
     def _draw_reset(self, fb, label, choices, accent):
         ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360,
                ui.RED if self.editing else ui.DARK, 6)
-        ui.text(fb, "SETTINGS", ui.CX, 40, ui.GREY)
+        ui.text(fb, self.title, ui.CX, 40, ui.GREY)
         ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)
         if self.editing:
             ui.text(fb, "reset best?", ui.CX, ui.CY - 2, ui.GREY)
