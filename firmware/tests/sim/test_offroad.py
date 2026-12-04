@@ -3,6 +3,7 @@
   the speed traps and leans to match the landing slope finishes every
   difficulty without crashing
 - with no leaning, Easy's gyro still avoids crashes; Normal and Hard crash
+  (Normal's lighter gyro doesn't save you)
 - leaning hard the wrong way crashes; a crash puts the truck back
 - jumps never leave the screen; gas pedal, brakes, engine heat
 - lava pits: placed clear of landings, must be jumped, with wide enough
@@ -52,18 +53,20 @@ def trap_ahead(t):
 
 
 def heat_driver(t):
-    """Flat out, minding the engine heat: full gas up hills, off it down
-    hills, easing off on the flat as the engine gets hot. Takes the speed
-    traps (cracked ground) at gas 3's speed."""
+    """Flat out, minding the engine heat: full gas up hills, at most gas 4
+    down them, easing off on the flat as the engine gets hot, flat out
+    toward a lava gap. Takes the speed traps (cracked ground) at gas 3's
+    speed."""
     v = trap_ahead(t) if getattr(t, "traps", True) else None
-    if v:
-        return (phys.LEVEL_MAX if t.v < v - 3 else 0 if t.v < v + 2
-                else phys.LEVEL_MIN)
+    if v:                       # (gas 3 brakes down to 48 and holds it;
+        return 0 if t.v > v + 8 else 3      # far too fast: brake hard first)
+    if any((g - t.a) % 360 <= 90 for g, _, _ in t.track.gaps):
+        return phys.LEVEL_MAX   # flat out toward a lava gap (its ramp)
     sl = t.track.ground_slope(t.a)
     if sl > 3 and (t.heat < 0.92 or t.v < 10):
         return phys.LEVEL_MAX
-    if sl < -3:
-        return 2
+    if sl < -3:                 # careful downhill: brakes above gas 4
+        return min(4, int(t.v / phys.SPEED_STEP) + 1)
     return phys.LEVEL_MAX if t.heat < 0.5 else 5 if t.heat < 0.8 else 4
 
 
@@ -72,7 +75,7 @@ def _held_step(self, h, engine_on=True):
     if self.state == phys.GROUND:
         if want is not None:
             self.level = (phys.LEVEL_MAX if self.v < want else
-                          0 if self.v < want + 10 else phys.LEVEL_MIN)
+                          int(want / phys.SPEED_STEP + 0.5))
         elif getattr(self, "smart", False):
             self.level = heat_driver(self)
     return _step(self, h, engine_on)
@@ -387,7 +390,10 @@ for diff in (NORMAL, HARD):
     t0, lean_s, _, _, _ = drive(phys.LEVEL_MAX, diff, make=desert4)
     t, secs, lands, _, _ = drive(phys.LEVEL_MAX, diff, lean=False,
                                  make=desert4)
-    check(secs > lean_s + 0.5, "%s, no leaning: rough landings / crashes "
+    # (Normal's auto-level saves most of it: rough landings, little time)
+    check(secs > lean_s + 0.5 if diff == HARD else
+          lands.get(phys.LAND_ROUGH, 0) + crashes(lands) > 0,
+          "%s, no leaning: rough landings / crashes "
           "cost time (%.1f s vs %.1f s; %d rough, %d crashes)"
           % (phys.DIFFS[diff][0], secs, lean_s,
              lands.get(phys.LAND_ROUGH, 0), crashes(lands)))
@@ -712,31 +718,70 @@ check(flight_deg(tracks.volcano) < 0.9 * flight_deg(tracks.desert),
       "VOLCANO: heavy gravity, short jumps (%.0f deg, desert %.0f deg)"
       % (flight_deg(tracks.volcano), flight_deg(tracks.desert)))
 
-# brakes: full brake stops the truck, and holds it on a hill; off the gas
-# it rolls back down
+# brakes: gas 0 is a full brake: it stops the truck and holds it on a hill
 t = phys.Truck(tracks.desert(hazards=False, layout=PLAIN), tracks.START)
 t.v = phys.LEVEL_MAX * phys.SPEED_STEP
-t.level = phys.LEVEL_MIN
+t.level = 0
 s = 0.0
 while t.v > 0 and s < 3:
     t.step(H)
     s += H
-check(t.v == 0 and s < 0.8, "full brake stops from top speed (%.2f s)" % s)
+check(t.v == 0 and s < 0.8, "gas 0 stops the truck from top speed (%.2f s)"
+      % s)
 dt_ = tracks.desert(hazards=False, layout=DESERT_OLD)
 hill = max(range(360),
            key=lambda d: (dt_.ground_slope(d)
                           if dt_.ground_slope(d) < 30 else 0))
 t = phys.Truck(dt_, hill)
-t.level = phys.LEVEL_MIN
+t.level = 0
 a0 = t.a
 for _ in range(120):
     t.step(H)
 check(abs(ui_ang(t.a, a0)) < 0.5,
-      "full brake holds the truck on a %.0f deg hill" % dt_.ground_slope(hill))
-t.level = 0
-for _ in range(120):
+      "gas 0 holds the truck on a %.0f deg hill" % dt_.ground_slope(hill))
+
+
+def turn_down(level, secs):
+    """From full gas at top speed on the flat, turn the gas down to
+    `level`: the speed after secs (Jungle: no sand)."""
+    t = phys.Truck(tracks.jungle(hazards=False, layout=PLAIN), tracks.START)
+    t.v = phys.LEVEL_MAX * phys.SPEED_STEP
+    t.level = t.gas = level
+    for _ in range(int(secs / H)):
+        t.step(H)
+    return t.v
+
+
+v3 = turn_down(3, 0.6)
+check(abs(v3 - 3 * phys.SPEED_STEP) < 4, "turning the gas from 6 down to 3 "
+      "brakes to gas 3's speed (96 -> %.0f px/s in 0.6 s)" % v3)
+drops = [phys.LEVEL_MAX * phys.SPEED_STEP - turn_down(lv, 0.15)
+         for lv in (5, 4, 3, 2)]
+check(drops[0] < drops[1] < drops[2] <= drops[3] + 0.5 and drops[0] > 1,
+      "more clicks down brake harder (in 0.15 s: %s px/s)"
+      % " / ".join("%.0f" % d for d in drops))
+# downhills: below full gas the brake holds the level's speed; full gas
+# never brakes (it speeds up: see the gas pedal checks)
+t = phys.Truck(tracks.jungle(hazards=False, layout=PLAIN), tracks.START)
+t.level, t.gas, t.v = 3, 3.0, 3 * phys.SPEED_STEP
+down = []
+for _ in range(int(20 / H)):
+    t.progress += t.step(H)
+    if (t.state == phys.GROUND and t.track.ground_slope(t.a) < -12 and
+            t.boost <= 0):          # (a boost pad goes past it)
+        down.append(t.v)
+check(down and max(down) < 3 * phys.SPEED_STEP + 6,
+      "gas 3 holds its speed down the hills (at most %.0f px/s)" % max(down))
+t = phys.Truck(tracks.desert(hazards=False, layout=PLAIN), tracks.START)
+t.level, t.gas, t.v = 4, 4.0, 30.0
+braked = False
+for _ in range(int(1 / H)):
     t.step(H)
-check(ui_ang(t.a, a0) < -1, "off the gas it rolls back down the hill")
+    if t.v >= 4 * phys.SPEED_STEP - 0.5:
+        break
+    braked = braked or t.braking
+check(not braked and t.v > 40, "below the gas level's speed it never "
+      "brakes: gas 4 speeds up (30 -> %.0f px/s)" % t.v)
 
 print("signature hills")
 
@@ -744,8 +789,9 @@ print("signature hills")
 def ride(make, a0, a1, level, lean=True, obstacles=False, jump=False):
     """From a0 at `level` (at speed) to a1. Returns the
     time, the flights [(takeoff, landing, grade, speed after)], and
-    whether it crashed (it stops there)."""
-    t = phys.Truck(make(hazards=obstacles), a0, NORMAL)
+    whether it crashed (it stops there). Without leaning: on Hard (no
+    auto-level)."""
+    t = phys.Truck(make(hazards=obstacles), a0, NORMAL if lean else HARD)
     set_speed(t, level)
     t.smart = False             # (short rides: no heat to mind)
     t.v = level * phys.SPEED_STEP
@@ -917,6 +963,32 @@ for pname, make in tracks.PLANETS:
         t.step(H)
         crashed = crashed or t.state == phys.CRASHED
     check(crashed, "%s: flat out the cracks break under you" % pname)
+    # the restart drops the gas to CRACK_LEVEL: left alone, the truck then
+    # drives over the cracks instead of breaking them again
+    for _ in range(int(1.5 / H)):
+        t.step(H)
+    lv = t.level
+    again = False
+    for _ in range(int(6 / H)):
+        t.step(H)
+        again = again or t.state == phys.CRASHED
+        if t.state == phys.GROUND and ui_ang(t.a, cs) > tracks.CRACK_W:
+            break
+    check(lv == phys.CRACK_LEVEL and not again and
+          ui_ang(t.a, cs) > tracks.CRACK_W,
+          "%s: after a crash on the cracks the gas drops to %d and the "
+          "restart drives over them" % (pname, lv))
+# any other crash keeps the gas where it was
+cs = ground_spot(tracks.desert)
+t = phys.Truck(tracks.desert(layout=PLAIN), cs)
+t.level = phys.LEVEL_MAX
+t.state = phys.AIR
+t.r = t.track.surface(t.a) + 1
+t.vt, t.vr, t.tilt = 60.0, -10.0, t.track.wide_slope(t.a) + 90
+for _ in range(int(1.5 / H)):
+    t.step(H)
+check(t.state == phys.GROUND and t.level == phys.LEVEL_MAX,
+      "a landing crash off the cracks keeps the gas (%d)" % t.level)
 for vt, want in ((40.0, False), (90.0, True)):
     t = phys.Truck(crack_layout(tracks.desert, 300), tracks.START)
     t.state, t.a = phys.AIR, 301
@@ -1123,8 +1195,11 @@ for pname, make in tracks.PLANETS:
         lead.append(sum(ratios) / len(ratios))
     check(lead[0] > lead[1] > lead[2], "%s: harder = faster ghosts (leader "
           "x autopilot %.2f / %.2f / %.2f)" % ((pname,) + tuple(lead)))
-    check(lead[1] > 1.03 and lead[2] > 0.95, "%s: the autopilot beats the "
-          "Easy and Normal leaders and keeps up on Hard (%.2f / %.2f / %.2f)"
+    # (the autopilot is careful downhill: at most gas 4; Normal is a close
+    # race for it, a player who dares more downhill wins it)
+    check(lead[0] > 1.05 and lead[1] > 0.98 and lead[2] > 0.88, "%s: the "
+          "autopilot beats the Easy leader, keeps up with the Normal one and "
+          "is close on Hard (%.2f / %.2f / %.2f)"
           % ((pname,) + tuple(lead)))
 
 print("race flow")
@@ -1132,8 +1207,9 @@ _stubs.temp_settings_file()
 import config                               # noqa: E402
 from core.settings import Settings          # noqa: E402
 from apps.offroad.game import (  # noqa: E402
-    OffRoadApp, COUNT, RACE, FINISH, TITLE, DIFF, PAUSED)
+    OffRoadApp, COUNT, RACE, FINISH, TITLE, DIFF, PAUSED, OPTS)
 from core.events import LONG                # noqa: E402
+from core import ui                         # noqa: E402
 
 
 class Apps:
@@ -1191,8 +1267,16 @@ g.on_event(CLICK, 0)
 check(g.state == DIFF, "DESERT NORMAL is locked: can't start")
 g.on_event(ROTATE, -1)
 g.on_event(CLICK, 0)
-check(g.state == COUNT and g.truck.indicator,
-      "Easy race starts, landing indicator on")
+check(g.state == COUNT and g.opts == {"heat": False, "wheel": True,
+                                      "level": True, "fast": True},
+      "Easy race starts; options by default: no heat, wheel colour, "
+      "auto-level and TOO FAST on")
+check(g.truck.heat_k == 0 and g.truck.gyro == phys.DIFFS[0][1] and
+      all(x.t.heat_k == phys.DIFFS[0][6] for x in g.ghosts),
+      "your engine doesn't heat (the ghosts' does), auto-level on")
+check(phys.DIFFS[0][1] > phys.DIFFS[1][1] > phys.DIFFS[2][1] > 0,
+      "auto-level Easy > Normal > Hard > 0 (%s)"
+      % [d[1] for d in phys.DIFFS])
 check(len(g.ghosts) == 3 and g.position() == 4 and
       ui_ang(tracks.START, g.truck.a) == 3 * game.GRID and
       [ui_ang(tracks.START, x.t.a) for x in g.ghosts] == [0, 10, 20],
@@ -1216,7 +1300,7 @@ while g.state != FINISH and frames < 30 * 120:
         places.add(g.position())
 check(g.state == FINISH, "race finishes (%.1f s)" % (g.race_ms / 1000))
 check(len(places) >= 3, "your place changes as you pass (%s)" % sorted(places))
-check(len(g.laps) == g.track.laps == 3, "3 laps, %d lap times" % len(g.laps))
+check(len(g.laps) == g.track.laps == 5, "5 laps, %d lap times" % len(g.laps))
 check(abs(sum(g.laps) - g.race_ms) < 1, "lap times add up to the race time")
 check(disp.rects > frames, "racing uses partial updates (%d full, %d rects)"
       % (disp.full, disp.rects))
@@ -1245,7 +1329,7 @@ for _ in range(120):
     g.update(33)
 for x in g.ghosts:
     x.finish_ms = 1
-g.truck.progress = g.track.laps * 360
+g.truck.progress = g.track.laps * 360 + 1
 g.update(33)
 check(g.state == FINISH and g.place == 4 and g.results[-1][3] and
       not g.unlocked_now and not g.unlocked(1, NORMAL),
@@ -1296,6 +1380,169 @@ check(all(g4.unlocked(0, d) for d in (EASY, NORMAL, HARD)) and
 check("best" not in ctx.settings.get("offroad") and g4.planet == 1 and
       g4.diff == NORMAL,
       "old 5-lap times dropped, planet and difficulty kept")
+
+# a 3-lap save: best times cleared (not comparable), places and unlocks kept
+ctx.settings.set("offroad", {"open": ["DESERT/EASY", "MOON/EASY"],
+                             "races": {"DESERT/EASY": [1, 25000]}})
+g5 = OffRoadApp(ctx)
+d5 = ctx.settings.get("offroad")
+check(d5["races"]["DESERT/EASY"] == [1, 0] and d5["laps"] == tracks.LAPS and
+      g5.unlocked(1, EASY) and g5._record(0, EASY) == (1, 0),
+      "3-lap save: best time cleared, place and unlocks kept (%s)"
+      % d5["races"])
+g5.planet, g5.diff = 0, EASY
+g5.render(disp)
+
+# TOO FAST: before cracks over CRACK_V, on Easy and Normal only
+cs = ground_spot(tracks.desert)
+gw = OffRoadApp(ctx)
+gw.track = crack_layout(tracks.desert, cs)
+gw.state, gw.race_ms = RACE, 0
+for diff, a, v, want in ((EASY, cs - 20, 80, True),
+                         (NORMAL, cs - 20, 80, True),
+                         (NORMAL, cs + 3, 80, True),
+                         (HARD, cs - 20, 80, True),
+                         (NORMAL, cs - 20, 40, False),
+                         (NORMAL, cs - 60, 80, False),
+                         (NORMAL, cs + 20, 80, False)):
+    gw.truck = phys.Truck(gw.track, a, diff)
+    gw.truck.v = float(v)
+    c = gw._hud_content()
+    check(c[8] == want and (c[0] == "TOO FAST") == want and
+          (c[1] == ui.RED) == want,
+          "%s, %+d deg from cracks at %d px/s: %s" % (
+              phys.DIFFS[diff][0], ui_ang(a, cs), v,
+              "TOO FAST, red speed bar" if want else "no warning"))
+gw.opts["fast"] = False
+gw.truck = phys.Truck(gw.track, cs - 20, NORMAL)
+gw.truck.v = 80.0
+check(not gw._too_fast(), "TOO FAST option off: no warning")
+gw.opts["fast"] = True
+gw.render(disp)
+
+# options: after the last planet, OPTIONS; click opens it, click switches
+print("options")
+go = OffRoadApp(ctx)
+go.planet = len(tracks.PLANETS) - 1
+go._load_planet()
+go.on_event(ROTATE, 1)
+go.render(disp)
+check(go._on_opts and go.state == TITLE and
+      go.planet == len(tracks.PLANETS) - 1,
+      "rotating past the last planet shows OPTIONS")
+go.on_event(ROTATE, 1)
+check(not go._on_opts and go.planet == 0 and go.track.name == "DESERT",
+      "...and on round to the first planet")
+go.on_event(ROTATE, -1)
+check(go._on_opts, "...and back (OPTIONS before the first planet)")
+go.on_event(CLICK, 0)
+go.render(disp)
+check(go.state == OPTS and go._opt_i == 0, "click opens the options")
+go.on_event(CLICK, 0)                       # HEAT on
+for _ in range(2):
+    go.on_event(ROTATE, 1)
+go.on_event(CLICK, 0)                       # AUTO-LEVEL off
+go.render(disp)
+check(go.opts == {"heat": True, "wheel": True, "level": False,
+                  "fast": True} and
+      ctx.settings.get("offroad")["opts"] == go.opts,
+      "click switches an option, saved (%s)" % go.opts)
+go.on_event(ROTATE, -1)
+go.on_event(ROTATE, -1)
+go.on_event(ROTATE, -1)
+check(go._opt_i == len(game.OPTIONS), "the list goes round to BACK")
+go.on_event(CLICK, 0)
+check(go.state == TITLE and go._on_opts, "BACK: to the planets (OPTIONS)")
+go.on_event(CLICK, 0)
+go.on_event(LONG, 0)
+check(go.state == TITLE, "long press leaves the options too")
+check(OffRoadApp(ctx).opts == go.opts, "options remembered on reopen")
+for diff in (EASY, NORMAL, HARD):
+    go.diff = diff
+    go._load_planet(1)
+    go._new_race()
+    check(go.truck.heat_k == 1.0 and go.truck.gyro == 0,
+          "%s, HEAT on: x1 heating like every difficulty; AUTO-LEVEL off: "
+          "none" % phys.DIFFS[diff][0])
+
+
+def opt_heat(diff):
+    """Your truck (with the options) at full gas on the flat: s until it
+    overheats, or None."""
+    t = phys.Truck(tracks.jungle(hazards=False, layout=PLAIN), tracks.START,
+                   diff)
+    go._set_opts(t)
+    t.level = phys.LEVEL_MAX
+    for i in range(int(40 / H)):
+        t.step(H)
+        if t.stall > 0:
+            return i * H
+    return None
+
+
+hs = [opt_heat(d) for d in (EASY, NORMAL, HARD)]
+check(hs[0] and hs[0] == hs[1] == hs[2],
+      "HEAT on: full gas overheats in the same time on every difficulty "
+      "(%s s)" % hs)
+go.opts["heat"] = False
+check(opt_heat(HARD) is None, "HEAT off: full gas never stalls")
+
+
+class WheelFb:
+    """Records the wheel colours (anything else: ignored)."""
+
+    def __init__(self):
+        self.wheels = set()
+
+    def ellipse(self, x, y, rx, ry, c, f=False):
+        if rx == game.WHEEL_R:
+            self.wheels.add(c)
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+go.truck.state = phys.AIR
+for on in (True, False):
+    go.opts["wheel"] = on
+    fb = WheelFb()
+    go._draw_truck(fb)
+    check((fb.wheels == {game.WHEEL_C}) != on,
+          "WHEEL COLOR %s: %s" % ("on" if on else "off",
+                                  "graded wheels" if on else "plain wheels"))
+go.opts.update(heat=False, wheel=True, level=True, fast=True)
+go._save()
+
+
+class BarFb:
+    """Records the speed bar's segment colours (anything else: ignored)."""
+
+    def __init__(self):
+        self.bar = []
+
+    def fill_rect(self, x, y, w, h, c):
+        if y == game.CY + 9 and w == 6:
+            self.bar.append(c)
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+def bar(level, seg, fast=False):
+    fb = BarFb()
+    gw._draw_hud(fb, ("", 0, "", 0, level, seg, 0, False, fast))
+    return fb.bar
+
+
+G_, S_, O_, D_ = ui.GREEN, game.SET_C, ui.ORANGE, ui.DARK
+check(bar(4, 2) == [G_, G_, S_, S_, D_, D_, D_, D_, D_],
+      "speed bar: bright = your speed, dim green up to the gas you set")
+check(bar(2, 5) == [G_, G_, O_, O_, O_, D_, D_, D_, D_],
+      "speed bar: over the gas you set = orange (braking)")
+check(bar(6, 8) == [G_] * 6 + [ui.YELLOW] * 2 + [D_],
+      "speed bar: full gas never brakes (past it = yellow, downhill)")
+check(bar(3, 5, True) == [ui.RED] * 5 + [D_] * 4,
+      "speed bar: red when too fast for cracks ahead")
 
 # every planet draws and races (mud, boost pads, lava, crashes, respawns)
 g3 = OffRoadApp(ctx)

@@ -1,7 +1,10 @@
 """Orbit OffRoad (phase 10-11): an off-road truck races 3 ghost trucks
-(same physics, no collisions) around small planets, 3 laps.
+(same physics, no collisions) around small planets, 5 laps.
 
-Planets:       rotate = browse the planets, click = choose
+Planets:       rotate = browse the planets, click = choose. After the
+               last planet: OPTIONS (rotate = pick a line, click =
+               switch it, BACK or long press = back to the planets):
+               HEAT (off), WHEEL COLOR, AUTO-LEVEL, TOO FAST (on).
 Difficulty:    rotate = Easy / Normal / Hard, click = start,
                long press = back to the planets
 Unlocks:       Desert Easy is open at first. A 1st place opens the next
@@ -10,14 +13,17 @@ Unlocks:       Desert Easy is open at first. A 1st place opens the next
 Race:          3-2-1 countdown (set the gas), you start at the back.
                Every race has its own layout: 1-3 jump hills and 1-3
                patches of cracked ground.
-On the ground: rotate = gas pedal, it stays where you leave it
-               (clockwise more gas, anticlockwise less, below 0 = brake).
-               Hills slow you down, downhills speed you up, mud and sand
+On the ground: rotate = gas pedal 0-6, it stays where you leave it.
+               Each gas level is a speed: turn it down and the truck
+               brakes to it (harder the more you turn; 0 = stop), on
+               downhills it holds it. Full gas (6) never brakes:
+               downhills speed you up. Hills slow you down, mud and sand
                drag, on ice the engine answers late. Click = jump.
-               High gas heats the engine (gas 5-6), low gas cools it;
-               overheated it stalls for 2 s. HUD: lap and time, your
-               place, green bar = speed, white tick = gas, thin bar =
-               engine heat.
+               With the HEAT option: high gas heats the engine (gas
+               5-6), low gas cools it; overheated it stalls for 2 s.
+               HUD: lap and time, your place, speed bar (bright = your
+               speed, dim green = the gas you set, orange = braking to
+               it), thin bar = engine heat (HEAT option).
 In the air:    rotate = lean the truck (match the slope to land well)
 Long press in a race = pause (click = resume, long press again = quit the
 race, back to the planets). Long press on the planets = leave the game.
@@ -25,10 +31,11 @@ race, back to the planets). Long press on the planets = leave the game.
 Landing angle: perfect = keep your speed, ok = lose some, rough = lose
 half, crash = tumble and restart a little way back (costs time). Lava
 pits (Volcano): jump them. Cracked ground breaks under a fast truck
-(wheels or a landing): slow down or jump it. Easy auto-levels the truck
-a little in the air and colours the wheels with how the landing would
-go; Normal and Hard do not (Hard is the strictest), and their ghosts are
-faster.
+(wheels or a landing): slow down or jump it (after a crash there the
+gas drops to 2; the TOO FAST option warns before them). The AUTO-LEVEL
+option turns the truck toward the landing slope in the air (Easy most,
+Hard least) and WHEEL COLOR shows how the landing would go. Harder =
+stricter landings and faster ghosts.
 
 Rendering: the planet is drawn once. Each frame only the trucks are
 erased (their rectangles are repaired from the planet data), redrawn and
@@ -53,7 +60,15 @@ D2R = ui.D2R
 COLOR = ui.rgb(255, 120, 40)
 NAME = "Orbit OffRoad"
 
-TITLE, DIFF, COUNT, RACE, PAUSED, FINISH = range(6)   # TITLE = planets
+TITLE, DIFF, COUNT, RACE, PAUSED, FINISH, OPTS = range(7)  # TITLE = planets
+
+# options (OPTIONS page after the last planet): key, label, default
+OPTIONS = (
+    ("heat", "HEAT", False),          # engine heat and stalls
+    ("wheel", "WHEEL COLOR", True),   # landing indicator in the air
+    ("level", "AUTO-LEVEL", True),    # the difficulty's gyro in the air
+    ("fast", "TOO FAST", True),       # crack warning
+)
 COUNT_MS = 3000
 SUBSTEPS = 4
 GHOST_SUBSTEPS = 2          # (ghost physics: half the work, same driving)
@@ -68,6 +83,7 @@ CORE_R = 28                 # deepest core a truck repair redraws
 SPEED_SEGS = 9              # speed bar segments (x SPEED_STEP px/s)
 HEAT_W = SPEED_SEGS * 8 - 2   # heat bar width, px
 HEAT_BLINK = 0.85           # the heat bar blinks from here on
+SET_C = ui.rgb(20, 85, 20)  # speed bar: up to the gas you set
 
 # truck colours
 BODY_C = ui.rgb(230, 60, 40)
@@ -163,11 +179,22 @@ class OffRoadApp(App):
         data = self._data()
         if "open" not in data:
             self._migrate(data)
+        if data.get("laps") != tracks.LAPS:
+            # best times are for another race length: keep the places
+            for v in data.get("races", {}).values():
+                v[1] = 0
+            data["laps"] = tracks.LAPS
+            self.ctx.settings.set("offroad", data)
+            self.ctx.settings.save()
         self.diff = data.get("diff", EASY)
         self.planet = data.get("planet", 0)
         if (not 0 <= self.planet < len(tracks.PLANETS) or
                 not self.unlocked(self.planet)):
             self.planet = 0
+        saved = data.get("opts", {})
+        self.opts = {k: saved.get(k, d) for k, _, d in OPTIONS}
+        self._on_opts = False      # the planet list shows OPTIONS
+        self._opt_i = 0            # selected line on the options screen
         self.track = self.truck = None
         self.ghosts = []
         self._poly = array("h", [0] * 8)
@@ -195,7 +222,15 @@ class OffRoadApp(App):
         self.track = tracks.PLANETS[self.planet][1](seed=seed)
         self._precompute()
         self.truck = phys.Truck(self.track, tracks.START, self.diff)
+        self._set_opts(self.truck)
         self._full = True
+
+    def _set_opts(self, t):
+        """Your truck with the options: heat x1 or none, auto-level or
+        none (the ghosts keep the difficulty's own)."""
+        t.heat_k = 1.0 if self.opts["heat"] else 0.0
+        if not self.opts["level"]:
+            t.gyro = 0.0
 
     # ---------- planet geometry (computed once) ----------
     def _precompute(self):
@@ -290,6 +325,7 @@ class OffRoadApp(App):
         data = self._data()
         data["diff"] = self.diff
         data["planet"] = self.planet
+        data["opts"] = dict(self.opts)
         self.ctx.settings.set("offroad", data)
         self.ctx.settings.save()
 
@@ -305,6 +341,7 @@ class OffRoadApp(App):
             self.ghosts.append(ai.Ghost(t, ai.SKILLS[self.diff][i], seed + i))
         back = len(GHOSTS) * GRID
         self.truck = phys.Truck(tr, tracks.START - back, self.diff)
+        self._set_opts(self.truck)
         self.truck.progress = -back
         self.race_ms = 0
         self._speed_seg = 0
@@ -378,7 +415,7 @@ class OffRoadApp(App):
                 self._resume = st           # pause, with resume / quit
                 self.state = PAUSED
                 self._full = True
-            elif st == DIFF or st == PAUSED:
+            elif st == DIFF or st == PAUSED or st == OPTS:
                 self.state = TITLE          # back to the planets (quit race)
                 self._full = True
             else:
@@ -389,8 +426,10 @@ class OffRoadApp(App):
             elif st == COUNT:
                 self.truck.set_level(val)   # dial in a speed before GO
             elif st == TITLE:
-                self.planet = (self.planet + step) % len(tracks.PLANETS)
-                self._load_planet()
+                self._browse(step)
+            elif st == OPTS:
+                self._opt_i = (self._opt_i + step) % (len(OPTIONS) + 1)
+                self._full = True
             elif st == DIFF:
                 self.diff = (self.diff + step) % len(phys.DIFFS)
                 self._full = True
@@ -398,7 +437,19 @@ class OffRoadApp(App):
                 self.state = TITLE          # pick another planet
                 self._full = True
         elif evt == CLICK:
-            if st == TITLE:
+            if st == TITLE and self._on_opts:
+                self._opt_i = 0
+                self.state = OPTS
+                self._full = True
+            elif st == OPTS:
+                if self._opt_i < len(OPTIONS):
+                    k = OPTIONS[self._opt_i][0]
+                    self.opts[k] = not self.opts[k]
+                    self._save()
+                else:
+                    self.state = TITLE      # BACK
+                self._full = True
+            elif st == TITLE:
                 if self.unlocked(self.planet):
                     self._open_diff()
                     self.state = DIFF
@@ -420,6 +471,21 @@ class OffRoadApp(App):
             elif st == PAUSED:
                 self.state = getattr(self, "_resume", RACE)
                 self._full = True
+
+    def _browse(self, step):
+        """Planet list: the planets, then OPTIONS (it keeps the planet
+        behind it), round."""
+        n = len(tracks.PLANETS)
+        if self._on_opts:
+            self._on_opts = False
+            self.planet = 0 if step > 0 else n - 1
+        elif self.planet + step in (-1, n):
+            self._on_opts = True
+            self._full = True
+            return
+        else:
+            self.planet += step
+        self._load_planet()
 
     # ---------- simulation ----------
     def update(self, dt):
@@ -506,7 +572,7 @@ class OffRoadApp(App):
         self._quad(fb, _CABIN, fr, cab)
         self._quad(fb, _WINDOW, fr, WIN_C)
         wheel = WHEEL_C
-        if you and t.state == phys.AIR and t.indicator:
+        if you and t.state == phys.AIR and self.opts["wheel"]:
             # landing indicator: how it would go if we landed now
             wheel = GRADE_C[t.landing_grade()]
         for x, y in _WHEELS:
@@ -718,8 +784,13 @@ class OffRoadApp(App):
         if st == COUNT:
             n = (self.count_ms + 999) // 1000
             return ("SET GAS", ui.GREY, "%d" % n, ui.WHITE, t.level, 0, heat,
-                    False)
-        if self._feedback:
+                    False, False)
+        fast = self._too_fast()
+        if fast:
+            # (blinks; more urgent than the landing feedback)
+            line1 = "TOO FAST" if (self.race_ms // 200) % 2 == 0 else ""
+            c1 = ui.RED
+        elif self._feedback:
             line1, c1 = self._feedback[0], self._feedback[1]
         else:
             line1, c1 = "L%d/%d %s" % (min(self.lap, self.track.laps),
@@ -728,33 +799,46 @@ class OffRoadApp(App):
         pos = self.position()
         return (line1, c1, "%d/%d" % (pos, len(GHOSTS) + 1),
                 PLACE_C[0] if pos == 1 else ui.WHITE, t.level, seg, heat,
-                blink)
+                blink, fast)
+
+    def _too_fast(self):
+        """On the ground, over the crack speed with cracks close ahead (or
+        under you): the HUD warns (the TOO FAST option)."""
+        t = self.truck
+        if (not self.opts["fast"] or t.state != phys.GROUND or
+                t.v <= phys.CRACK_V):
+            return False
+        for at, n in self.track.cracks:
+            if ((at - t.a) % 360 <= phys.CRACK_WARN or
+                    (t.a - at) % 360 < n):
+                return True
+        return False
 
     def _draw_hud(self, fb, content):
-        line1, c1, line2, c2, level, seg, heat, blink = content
+        line1, c1, line2, c2, level, seg, heat, blink, fast = content
         x, y, w, h = HUD_RECT
         fb.fill_rect(x, y, w, h, self.track.core_c)
         ui.text(fb, line1, CX, CY - 16, c1)
         ui.text(fb, line2, CX, CY - 1, c2, 2)
-        # speed bar: one segment per SPEED_STEP px/s, yellow past full
-        # gas speed on the flat (downhill)
+        # speed bar: one segment per SPEED_STEP px/s. Bright = your speed
+        # (yellow past full gas speed: downhill), dim green up to the gas
+        # you set (each level is a speed), orange = over it: braking. Red
+        # when too fast for cracks ahead.
         x0 = CX - SPEED_SEGS * 4
         for i in range(SPEED_SEGS):
-            c = ui.DARK
             if seg > i:
-                c = ui.GREEN if i < phys.LEVEL_MAX else ui.YELLOW
+                c = (ui.RED if fast else
+                     ui.ORANGE if level <= i < phys.LEVEL_MAX else
+                     ui.GREEN if i < phys.LEVEL_MAX else ui.YELLOW)
+            elif level > i:
+                c = SET_C
+            else:
+                c = ui.DARK
             fb.fill_rect(x0 + i * 8, CY + 9, 6, 5, c)
-        # the gas pedal: a tick under the speed it gives on the flat,
-        # white at 0 and red ticks left of the bar when braking
-        if level > 0:
-            fb.fill_rect(x0 + (level - 1) * 8, CY + 14, 6, 2, ui.WHITE)
-        elif level == 0:
-            fb.fill_rect(x0 - 5, CY + 9, 2, 7, ui.WHITE)
-        else:
-            for i in range(-level):
-                fb.fill_rect(x0 - 5 - i * 4, CY + 9, 2, 7, ui.RED)
         # engine heat: grey, orange, red; blinks when about to overheat
         # (or overheated)
+        if not self.opts["heat"]:
+            return
         fb.fill_rect(x0, CY + 18, HEAT_W, 3, ui.DARK)
         if heat and not blink:
             c = (ui.GREY if heat < HEAT_W // 2 else
@@ -794,6 +878,29 @@ class OffRoadApp(App):
         self._draw_planet(fb)
         st = self.state
         name = self.track.name
+        if st == TITLE and self._on_opts:
+            self._band(fb, 92)
+            ui.text(fb, "ORBIT OFFROAD", CX, CY - 38, COLOR)
+            ui.text(fb, "< OPTIONS >", CX, CY - 22, ui.WHITE, 2)
+            ui.text(fb, "heat, landing help", CX, CY + 2, ui.GREY)
+            ui.text(fb, "click: open", CX, CY + 26, ui.GREY)
+            return
+        if st == OPTS:
+            self._band(fb, 104)
+            ui.text(fb, "OPTIONS", CX, CY - 42, ui.WHITE, 2)
+            for i in range(len(OPTIONS) + 1):
+                y = CY - 20 + i * 13
+                sel = i == self._opt_i
+                if i < len(OPTIONS):
+                    k, label, _ = OPTIONS[i]
+                    on = self.opts[k]
+                    s = "%-11s %3s" % (label, "ON" if on else "OFF")
+                    c = (ui.YELLOW if sel else
+                         ui.GREEN if on else ui.GREY)
+                else:
+                    s, c = "BACK", ui.YELLOW if sel else ui.GREY
+                ui.text(fb, ("> %s <" if sel else "%s") % s, CX, y, c)
+            return
         if st == TITLE:
             self._draw_truck(fb)
             self._band(fb, 92)
@@ -821,7 +928,8 @@ class OffRoadApp(App):
             place, ms = self._record()
             ui.text(fb, "%d trucks, %d laps"
                     % (len(GHOSTS) + 1, self.track.laps), CX, CY + 6, ui.GREY)
-            ui.text(fb, "best %s %s" % (PLACE_N[place - 1], fmt_time(ms))
+            ui.text(fb, "best %s %s" % (PLACE_N[place - 1],
+                                        fmt_time(ms) if ms else "")
                     if place else "best -", CX, CY + 18, ui.GREY)
             ui.text(fb, "click: start", CX, CY + 30, ui.GREY)
             return

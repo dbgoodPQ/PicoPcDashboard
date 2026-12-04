@@ -36,6 +36,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11i | Core Defender tuned on recorded play: a life won back on each level cleared (up to 3), faster paddle (16° per knob click) | ✅ tested on hardware |
 | 11j | Tools odds verified (on the Pico and in a new sim test: dice 1-4, coin, pick); fix: Pick 1-2 always repeated the previous result | ✅ tested on hardware |
 | 11k | Time sub menu: Pomodoro, Stopwatch and Timer grouped under a new clock icon (main menu: PC Stats, Games, Time, Tools, Settings) | ✅ tested on hardware |
+| 11l | Orbit OffRoad tuned on recorded play: gas levels are speeds (turning the knob down brakes to it, harder the more you turn, full gas never brakes), speed bar shows set gas and braking, crack restart at gas 2 with a TOO FAST warning, 5 laps, faster ghosts on Normal / Hard, OPTIONS page (HEAT off by default; WHEEL COLOR, AUTO-LEVEL, TOO FAST on, on every difficulty) | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -59,15 +60,16 @@ Rotate = move / change · Click = select · Long press = back
 Long press goes back one level: game or tool -> its sub menu -> main menu.
 Games pause when you leave them.
 
-Orbit OffRoad: on the ground, rotate = gas pedal (clockwise more gas,
-anticlockwise less, below 0 = brake; it stays where you leave it) and click =
-jump; in the air, rotate = lean the truck (match the ground's slope to land:
-perfect landings keep your speed, ok / rough ones lose some, bad ones crash
-and cost time). The gas is engine power, not a speed: hills slow you down
-unless you give more gas, downhills speed you up, sand and mud drag. Gas 5-6
-heats the engine, gas 4 or less cools it; overheated it stalls for 2 s. The
-HUD shows your speed (green bar), the gas (white tick) and the engine heat
-(thin bar). Ramps and jumps kick the nose up (more when faster or steeper):
+Orbit OffRoad: on the ground, rotate = gas pedal 0-6 (clockwise more gas,
+anticlockwise less; it stays where you leave it) and click = jump; in the
+air, rotate = lean the truck (match the ground's slope to land: perfect
+landings keep your speed, ok / rough ones lose some, bad ones crash and cost
+time). Each gas level is a speed (and an engine power): turn the gas down and
+the truck brakes to that speed, harder the more you turn (0 = stop), and
+holds it down hills. Full gas never brakes: downhills speed you up. Hills
+slow you down unless you give more gas, sand and mud drag. The HUD shows
+your speed (bright bar), the gas you set (dim green), braking (orange) and a
+red TOO FAST before cracks. Ramps and jumps kick the nose up (more when faster or steeper):
 lean forward to land. During the 3-2-1 countdown you can set the gas.
 Cracked ground (soil with zigzag lines) breaks under a fast truck or a
 landing: slow down or jump it. Lava pits must be jumped (touching lava is a
@@ -80,10 +82,16 @@ landings), Jungle (whoops, mud), Volcano (heavy gravity, lava pits, a ramp
 over a lava gap). The hills and traps are placed at random each race. Pick a
 planet (rotate, click), then the difficulty (Easy / Normal / Hard; long press
 = back to the planets). You race 3 ghost trucks (same physics, no collisions;
-they make mistakes) over 3 laps, starting at the back of the grid; the HUD
+they make mistakes) over 5 laps, starting at the back of the grid; the HUD
 shows your lap, time and place. A win opens the next planet at that
 difficulty and the next difficulty on that planet (a new player starts with
-Desert Easy); your best place and time are saved. Long press in a race pauses it (click =
+Desert Easy); your best place and time are saved. OPTIONS (rotate past the
+last planet; click a line to switch it): HEAT (off by default: gas 5-6 heats
+the engine, overheated it stalls for 2 s; a thin bar shows the heat),
+WHEEL COLOR (the wheels show in the air how the landing would go),
+AUTO-LEVEL (the truck turns toward the landing slope in the air: Easy
+most, Hard least) and TOO FAST (the crack warning), all three on by
+default on every difficulty. Long press in a race pauses it (click =
 resume, long press again = quit to the planets); long press on the planets
 leaves the game.
 

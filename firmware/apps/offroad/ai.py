@@ -1,7 +1,8 @@
 """Orbit OffRoad ghost drivers: computer trucks with the same physics as
 the player (no collisions). They drive like a careful person: full gas
-up to their pace, off the gas on downhills, easing off as the engine gets
-hot, slowing down for cracked ground, hopping lava pits and mud, and
+up to their pace (a gas level a little under it brakes them back to
+it), less gas on downhills, easing off as the engine gets hot,
+gas 3 for cracked ground, hopping lava pits and mud, and
 leaning in the air toward the landing slope. They make mistakes: they
 lean late or wrong, and sometimes brake too late for the cracks.
 """
@@ -10,7 +11,7 @@ from apps.offroad import physics as phys
 from apps.offroad.tracks import LAVA
 
 CRACK_SLOW = 60        # degrees: slow down this far before cracked ground
-CRACK_SAFE = phys.CRACK_V - 8   # ...to this speed
+CRACK_LEVEL = 3        # ...to this gas (48 px/s, under CRACK_V)
 LATE = 18              # degrees: a late braker starts slowing here
 JUMP_NEAR, JUMP_FAR = 3, 9   # hop lava / mud starting this far ahead
 CLICK_S = 0.03         # s between lean clicks once reacting
@@ -23,16 +24,17 @@ GAP_RUN = 90
 # (pace x top speed, lean error (degrees), reaction (s before leaning),
 #  chance to brake late for a crack, chance to miss a hop)
 SKILLS = (
-    ((0.54, 12, 0.30, 0.20, 0.10), (0.50, 14, 0.33, 0.25, 0.12),
-     (0.45, 16, 0.36, 0.30, 0.15)),
-    ((0.62, 7, 0.14, 0.10, 0.05), (0.58, 8, 0.15, 0.13, 0.06),
-     (0.53, 10, 0.18, 0.18, 0.08)),
-    ((0.75, 3, 0.12, 0.03, 0.02), (0.68, 4, 0.15, 0.05, 0.03),
-     (0.62, 6, 0.18, 0.08, 0.05)),
+    ((0.56, 12, 0.30, 0.20, 0.10), (0.52, 14, 0.33, 0.25, 0.12),
+     (0.47, 16, 0.36, 0.30, 0.15)),
+    ((0.69, 7, 0.14, 0.07, 0.03), (0.64, 8, 0.15, 0.09, 0.04),
+     (0.58, 10, 0.18, 0.12, 0.05)),
+    ((0.80, 3, 0.12, 0.03, 0.02), (0.73, 4, 0.15, 0.05, 0.03),
+     (0.66, 6, 0.18, 0.08, 0.05)),
 )
 
-# per planet x pace: Desert (the first race) a little easier
-PLANET_PACE = {"DESERT": 0.94}
+# per planet x pace: Desert (the first race) a little easier; on Ice the
+# knob's brake lets them hold their pace better; Jungle's hills suit them
+PLANET_PACE = {"DESERT": 0.94, "ICE": 0.94, "JUNGLE": 0.97}
 
 
 class Rand:
@@ -83,7 +85,7 @@ class Ghost:
         if t.state != phys.GROUND:
             return
         if self.finish_ms:                   # past the finish: roll out
-            t.level = 0 if t.v < 30 else phys.LEVEL_MIN
+            t.level = 0
             return
         tr = t.track
         # cracked ground ahead: slow down (a late braker starts late). The
@@ -135,17 +137,19 @@ class Ghost:
         sl = tr.ground_slope(t.a)
         heat = t.heat
         if slow:
-            want = min(vmax, CRACK_SAFE)
-            lv = (phys.LEVEL_MAX if t.v < want - 3 else 0 if t.v < want + 2
-                  else phys.LEVEL_MIN)
+            # (the gas level's speed: it brakes down to it, then holds it;
+            # far too fast: brake hard first)
+            lv = CRACK_LEVEL
+            if t.v > lv * phys.SPEED_STEP + 8:
+                lv = 0
         elif lava:
             lv = phys.LEVEL_MAX
         elif t.v >= vmax:
-            lv = 0
+            lv = int(vmax / phys.SPEED_STEP)    # (brakes a little to the pace)
         elif sl > 3 and (heat < 0.92 or t.v < 10):
             lv = phys.LEVEL_MAX                 # climb
-        elif sl < -3:
-            lv = 2                           # let gravity do it
+        elif sl < -3:                           # let gravity help
+            lv = min(phys.LEVEL_MAX, int(vmax / phys.SPEED_STEP) + 1)
         else:
             lv = phys.LEVEL_MAX if heat < 0.5 else 5 if heat < 0.8 else 4
         t.level = lv

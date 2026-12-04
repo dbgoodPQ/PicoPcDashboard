@@ -15,14 +15,17 @@ import math
 from core.ui import D2R, clamp, ang_diff
 from apps.offroad.tracks import SOIL, MUD, BOOST, LAVA, CRACK
 
-# Gas pedal: the knob sets `level` (0..LEVEL_MAX = gas, below 0 = brake)
-# and it stays where you leave it. The gas is engine power, not a speed:
-# the truck settles where power and drag balance (full gas ~96 px/s on the
-# flat). Like a real engine it pulls hard when slow (crawls up any hill)
-# but has little to spare when fast: a hill takes speed away and you get it
-# back by giving more gas. Downhills speed you up, mud and sand drag.
+# Gas pedal: the knob sets `level` (0..LEVEL_MAX) and it stays where you
+# leave it. Each level is a speed (level x SPEED_STEP on the flat) and an
+# engine power: the truck settles where power and drag balance. Like a
+# real engine it pulls hard when slow (crawls up any hill) but has little
+# to spare when fast: a hill takes speed away and you get it back by
+# giving more gas. Faster than the level's speed (you turned the gas down,
+# or a downhill) the engine stops pulling (and cools) and the truck
+# brakes, harder the further over (0 = full brake: stop and hold). Full
+# gas never brakes: downhills speed you up. Mud and sand drag.
 SPEED_STEP = 16.0      # px/s: LEVEL_MAX x this = full gas speed on the flat
-LEVEL_MIN = -2         # brake levels (no reverse)
+LEVEL_MIN = 0          # (no brake levels: turning the gas down brakes)
 LEVEL_MAX = 6
 AIR_K = 1.5            # drag per px/s of speed (everywhere)
 ROLL = 10.0            # rolling friction, px/s^2
@@ -31,7 +34,9 @@ ENGINE_MAX = 240.0     # full gas force when slow, px/s^2 (x grip: ice spins)
 POWER = LEVEL_MAX * SPEED_STEP * (LEVEL_MAX * SPEED_STEP * AIR_K + ROLL)
 # share of the power per gas level, so each click adds SPEED_STEP on the flat
 GAS_POWER = (0.0, 0.0368, 0.1255, 0.2662, 0.4589, 0.7035, 1.0)
-BRAKE = 240.0          # full brake (level LEVEL_MIN), px/s^2
+BRAKE = 240.0          # full brake (gas 0, or far too fast), px/s^2
+BRAKE_K = 8.0          # brake per px/s over the gas level's speed (full
+#                        brake from 30 px/s over)
 MUD_K = 4.2            # extra drag per px/s in mud: ~40 px/s at full gas
 GAS_LAG = 0.8          # s x (1 - grip): on ice the engine answers late
 V_MAX = 150.0          # px/s, safety limit on the ground
@@ -66,14 +71,14 @@ JUMP_POP = 35.0        # a click jump kicks like a ramp this much steeper
 LEDGE_VT = 30.0
 
 # Difficulty: name, gyro (auto-levelling in the air, degrees/s toward the
-# landing slope; the player's lean adds on top; Easy only), landing angle
-# limits (perfect / ok / rough, degrees; beyond rough = crash), landing
-# indicator, ramp / jump kick strength (x KICK_DEG), engine heating
-# (x HEAT_RATE)
+# landing slope; the player's lean adds on top; the player can turn it
+# off), landing angle limits (perfect / ok / rough, degrees; beyond
+# rough = crash), ramp / jump kick strength (x KICK_DEG), engine heating
+# (x HEAT_RATE; the ghosts' - the player's is the HEAT option: x1 or off)
 DIFFS = (
-    ("EASY", 60.0, 12, 25, 50, True, 0.6, 0.7),
-    ("NORMAL", 0.0, 8, 16, 30, False, 1.0, 1.0),
-    ("HARD", 0.0, 6, 14, 28, False, 1.0, 1.25),
+    ("EASY", 60.0, 12, 25, 50, 0.6, 0.7),
+    ("NORMAL", 25.0, 10, 20, 45, 1.0, 1.0),
+    ("HARD", 15.0, 6, 14, 28, 1.0, 1.25),
 )
 NORMAL = 1
 
@@ -91,14 +96,22 @@ GAP_BACK = 30          # ...and this much more before a lava gap's ramp
 # px/s: cracked ground breaks under a faster truck (gas 3 is 48 on the
 # flat): slow down or jump it
 CRACK_V = 56.0
+# after a crash on cracks the gas drops to this (32 px/s on the flat; at
+# most ~52 on the cracks, even downhill), so the restart doesn't break
+# them again
+CRACK_LEVEL = 2
+# degrees: the HUD warns TOO FAST (an option) when cracks are this close
+# ahead and you are over CRACK_V
+CRACK_WARN = 40
 
 BOOST_S = 1.0          # boost pad: this long (s)...
 BOOST_ENGINE = 1.6     # ...the engine has this x full power
 
 # Engine heat (0..1): high gas heats the engine, low gas cools it. At 1 it
 # overheats and stalls (no power) for STALL_S, then restarts at HEAT_RESTART.
-# Per second, by pedal level LEVEL_MIN..LEVEL_MAX (heating x difficulty):
-HEAT_RATE = (-0.25, -0.25, -0.25, -0.25, -0.2, -0.15, -0.1, 0.04, 0.14)
+# Per second, by pedal level 0..LEVEL_MAX (heating x difficulty); faster
+# than the level's speed the engine is not pulling and cools like at gas 0:
+HEAT_RATE = (-0.25, -0.25, -0.2, -0.15, -0.1, 0.04, 0.14)
 STALL_S = 2.0
 HEAT_RESTART = 0.5
 
@@ -113,7 +126,7 @@ class Truck:
     def __init__(self, track, angle, diff=NORMAL):
         self.track = track
         (self.diff_name, self.gyro, self.perfect, self.ok, self.rough,
-         self.indicator, self.kick, self.heat_k) = DIFFS[diff]
+         self.kick, self.heat_k) = DIFFS[diff]
         k = track.land_tol          # slippery planets: cleaner landings
         self.perfect *= k
         self.ok *= k
@@ -139,6 +152,8 @@ class Truck:
         self.tip = 0.0
         self.spin = 0.0         # deg/s nose-up from a ramp kick (fades)
         self.gas = 0.0          # what the engine gives (lags on ice)
+        self.over = False       # faster than the gas level's speed...
+        self.braking = False    # ...and below full gas: braking
         self.boost = 0.0        # s of boost left
         self.land_a = self.a
         self.land_slope = self.tilt
@@ -185,6 +200,8 @@ class Truck:
             if self.crash_ms <= 0:
                 a_crash = self.a
                 self.respawn(self._respawn_spot())
+                if self.crash_crack:
+                    self.level = min(self.level, CRACK_LEVEL)
                 return ang_diff(self.a, a_crash)
             return 0.0
 
@@ -195,7 +212,7 @@ class Truck:
             self.stall -= h
             self.heat -= (1 - HEAT_RESTART) / STALL_S * h
         else:
-            r = HEAT_RATE[self.level - LEVEL_MIN]
+            r = HEAT_RATE[0 if self.over else self.level - LEVEL_MIN]
             if r > 0:
                 r *= self.heat_k
             self.heat = max(0.0, self.heat + r * h)
@@ -214,10 +231,8 @@ class Truck:
             # (the slope under us was worked out by the last step)
             s = self._gs if self._gs_a == self.a else tr.ground_slope(self.a)
             pull = tr.g * math.sin(s * D2R)        # gravity along the slope
-            # the engine follows the pedal, late on ice
-            want = self.level if engine_on else 0
-            if self.stall > 0:                     # overheated: brakes only
-                want = min(want, 0)
+            # the engine (and the brake) follows the pedal, late on ice
+            want = self.level
             lag = GAS_LAG * (1 - tr.grip)
             if lag > 0:
                 self.gas += (want - self.gas) * min(1.0, h / lag)
@@ -225,21 +240,33 @@ class Truck:
                 self.gas = want
             v = self.v
             grip = (1 + tr.grip) / 2               # ice: wheels spin / slide
+            gas = max(0.0, self.gas)               # (fractional while it lags)
+            # faster than the gas level's speed: the engine stops pulling,
+            # and below full gas the truck brakes
+            boost = BOOST_ENGINE if self.boost > 0 else 1.0
+            # (at full gas a boost carries you past top speed; below, it
+            # only pulls harder up to the gas level's speed)
+            top = boost if gas > LEVEL_MAX - 0.01 else 1.0
+            over = abs(v) - gas * SPEED_STEP * top
+            self.over = over > 0
+            self.braking = self.over and gas < LEVEL_MAX - 0.01
+            force = brake = 0.0
             if self.slide > 0:                     # just landed on ice
                 self.slide -= h
-                force = 0.0
-                brake = 0.0
-            else:
-                gas = max(0.0, self.gas)           # (fractional while it lags)
+            elif self.braking:
+                brake = BRAKE if gas < 0.01 else min(BRAKE, BRAKE_K * over)
+                brake *= grip
+            elif not self.over:
                 i = min(int(gas), LEVEL_MAX - 1)
                 g0 = GAS_POWER[i]
                 gas = g0 + (GAS_POWER[i + 1] - g0) * (gas - i)
-                k = BOOST_ENGINE if self.boost > 0 and gas > 0 else 1.0
+                k = boost if gas > 0 else 1.0
                 # (full grip-limited pull when slow at any gas: gas 1 pulls
                 # away and crawls up hills; the gas sets the power)
                 force = min(ENGINE_MAX * grip * k,
                             gas * k * POWER / max(1.0, abs(v)))
-                brake = BRAKE * grip * max(0.0, -self.gas) / -LEVEL_MIN
+            if self.stall > 0 or not engine_on:    # overheated: brakes only
+                force = 0.0
             drag = tr.drag + (MUD_K if kd == MUD else 0.0)
             if self.slide <= 0:                    # (a slide keeps its speed)
                 drag += AIR_K
@@ -430,6 +457,7 @@ class Truck:
     def _crash(self):
         moving = self.v if self.state == GROUND else self.vt
         self.crash_dir = -1 if moving < 0 else 1
+        self.crash_crack = self.track.kind_at(self.a) == CRACK
         self.state = CRASHED
         self.crash_ms = CRASH_MS
         self.v = 0.0

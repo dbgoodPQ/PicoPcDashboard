@@ -13,6 +13,7 @@ from core import ui
 
 START = 270            # start / finish line (top of the planet)
 FLAT = 14              # degrees kept flat on each side of the start line
+LAPS = 5
 WHEELBASE = 12         # px between the truck's wheels
 
 
@@ -313,7 +314,7 @@ def build(spec, hazards=True, seed=None, layout=None):
             if hill[0] == "g" and hazards:
                 gaps.append((at + hill[1], hill[3], hill[4]))
     return Track(
-        spec["name"], r0=60, gravity=spec["g"], laps=3,
+        spec["name"], r0=60, gravity=spec["g"], laps=LAPS,
         grip=spec.get("grip", 1.0), land_tol=spec.get("land_tol", 1.0),
         drag=spec.get("drag", 0.0), dunes=spec["dunes"],
         ramps=ramps, shapes=shapes, gaps=gaps,
