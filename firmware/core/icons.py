@@ -133,6 +133,17 @@ def rock(fb, x, y, c, bg=0):
     fb.fill_rect(x + 8, y - 12, 4, 4, c)
 
 
+def shield(fb, x, y, c, bg=0):
+    """Draw the Sky Shield icon: a dome city under a falling trail."""
+    fb.ellipse(x, y + 8, 10, 9, c, True, 3)            # dome
+    fb.fill_rect(x - 4, y + 3, 2, 2, bg)                # windows
+    fb.fill_rect(x + 2, y + 3, 2, 2, bg)
+    fb.fill_rect(x - 12, y + 9, 25, 2, c)               # ground
+    for k in range(8):                                  # falling trail
+        fb.fill_rect(x - 11 + k, y - 12 + k, 2, 2, c)
+    fb.ellipse(x - 2, y - 4, 3, 3, c, True)             # burst
+
+
 def gamepad(fb, x, y, c, bg=0):
     """Draw the gamepad icon."""
     # filled pad; d-pad and buttons are cut out in the background colour

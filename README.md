@@ -39,6 +39,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11l | Orbit OffRoad tuned on recorded play: gas levels are speeds (turning the knob down brakes to it, harder the more you turn, full gas never brakes), speed bar shows set gas and braking, crack restart at gas 2 with a TOO FAST warning, 5 laps, faster ghosts on Normal / Hard, OPTIONS page (HEAT off by default; WHEEL COLOR, AUTO-LEVEL, TOO FAST on, on every difficulty) | ✅ tested on hardware |
 | 12a | Round Mines: minesweeper on the round screen (76 square cells inside the circle), Easy / Normal / Hard = 8 / 12 / 16 bombs, rotate = next closed cell in reading order, click = mark then open, blank cells open all around, safe first open, best time per level | ✅ tested on hardware |
 | 12b | Asteroid Ring: ship in the centre aimed with the knob (10° per click), click fires (4 shots at most), rocks drift in from the edge and split big → medium → small, waves with more and faster rocks, 3 lives (+1 every 5 waves), shockwave and safe time after a hit, best score | ✅ tested on hardware |
+| 12c | Sky Shield: defend 4 domed cities from falling missiles; the knob moves a crosshair along 4 arcs (past an end: down to the middle of the next arc, the lowest wraps to the top) from high in the sky to just above the cities, click sends an interceptor that bursts there, chain reactions score more, 15 interceptors per wave, split missiles from wave 4, shields on the cities and launcher (once per game), cities damaged then destroyed, launcher out for 5 s once damaged, at most 3 + wave missiles falling at once (8 max), end of wave bonus, a city back every 8000 points | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -48,7 +49,7 @@ Main menu (ring of icons, turn to pick, click to open):
 | Item | What it does |
 |---|---|
 | PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery, Claude plan usage (greyed out without the PC agent) |
-| Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad, Round Mines, Asteroid Ring (best scores / times saved) |
+| Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad, Round Mines, Asteroid Ring, Sky Shield (best scores / times saved) |
 | Time | sub menu: Pomodoro (focus / break timer), Stopwatch (start / pause / reset), Timer (countdown: set minutes, then seconds; alert at zero from any screen); all keep running in the background |
 | Tools | sub menu: dice, coin flip, random number picker |
 | Settings | knob direction, Pomodoro lengths, reset best scores |
@@ -115,6 +116,26 @@ wave has one more big rock (up to 6) and is a little faster; clear the
 screen for the next one. A rock on the ship costs a life (3, +1 every 5
 waves): a shockwave clears the rocks close by and the ship is safe for 2 s.
 The HUD shows the score (top) and lives (bottom); the best score is saved.
+
+Sky Shield: missiles fall from the top toward your 4 domed cities and the
+amber launcher turret between them. Rotate = move the crosshair (about 10 px per
+click) along 4 arcs around the launcher, from high in the sky down to just
+above the cities: clockwise goes right and counter-clockwise left along
+the arc; past either end the crosshair steps down to the middle of the
+next arc, and past an end of the lowest arc back up to the top arc (faint dots
+show the arc you are on; each wave starts in the middle of the top arc). Click = an interceptor flies to the crosshair and bursts there. A missile caught in a burst is destroyed and bursts too: each
+link of a chain scores more (25, 50, 75...). 15 interceptors per wave (the
+ticks under the launcher), 3 in the air at most. Each wave has 2 more
+missiles (up to 20) and is faster; from wave 4 some split high in the sky.
+Each city and the launcher start the game with a shield dome that takes
+the first hit (it doesn't come back). The next hit damages a city (a low,
+dark dome that still stands) and the one after destroys it. A damaged
+launcher still fires; every hit after that puts it out for 5 s (it keeps
+its ammo). Every 8000 points a destroyed city is rebuilt (with a shield),
+else a damaged one is repaired, else a shield comes back. At most 3 + the
+wave number missiles (up to 8) fall at once. End of wave bonus: 5 per
+interceptor left, 100 per intact city, 50 per damaged one. All cities
+destroyed = game over; the best score is saved.
 
 ## Hardware
 
