@@ -92,7 +92,7 @@ ev(LONG)                                # back to the main menu
 check(apps.top is menu, "back at the main menu")
 for mod in ("apps.pong", "apps.snake", "apps.defender", "apps.offroad",
             "apps.offroad.game", "apps.offroad.physics",
-            "apps.offroad.tracks"):
+            "apps.offroad.tracks", "apps.mines"):
     check(mod not in sys.modules, mod + " unloaded at the main menu")
 
 print("tools")

@@ -107,6 +107,19 @@ def dice(fb, x, y, c, bg=0):
         fb.fill_rect(x + dx - 1, y + dy - 1, 3, 3, c)
 
 
+def mine(fb, x, y, c, bg=0):
+    """Draw the mine (bomb) icon."""
+    # filled ball with spikes; a shine cut out in the background colour
+    fb.ellipse(x, y, 7, 7, c, True)
+    fb.fill_rect(x - 11, y - 1, 23, 3, c)
+    fb.fill_rect(x - 1, y - 11, 3, 23, c)
+    for k in range(-8, 9):                  # diagonal spikes
+        if abs(k) > 4:
+            fb.fill_rect(x + k - 1, y + k - 1, 2, 2, c)
+            fb.fill_rect(x + k - 1, y - k - 1, 2, 2, c)
+    fb.fill_rect(x - 4, y - 4, 3, 3, bg)    # shine
+
+
 def gamepad(fb, x, y, c, bg=0):
     """Draw the gamepad icon."""
     # filled pad; d-pad and buttons are cut out in the background colour
