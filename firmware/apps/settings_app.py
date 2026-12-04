@@ -1,6 +1,7 @@
 """Settings: rotate = pick item, click = edit/confirm, rotate while editing
 = change value, long press = back (saves).
-"Scores" resets the Snake / Defender best scores: click, turn to YES, click.
+"Scores" resets the Snake / Defender / Asteroid best scores: click, turn
+to YES, click.
 """
 
 from core.app import App
@@ -17,7 +18,7 @@ ITEMS = (
     ("Auto next", "pomo_auto", "bool", 0, 1, 1, ("Off", "On")),
     ("Scores", None, "reset", 0, 1, 1, ("NO", "YES")),
 )
-SCORE_KEYS = ("snake_best", "defender_best")
+SCORE_KEYS = ("snake_best", "defender_best", "asteroid_best")
 
 
 class SettingsApp(App):

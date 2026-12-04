@@ -120,6 +120,19 @@ def mine(fb, x, y, c, bg=0):
     fb.fill_rect(x - 4, y - 4, 3, 3, bg)    # shine
 
 
+_ROCK = array("h", (-10, -3, -5, -10, 3, -9, 10, -4, 9, 5, 2, 10, -6, 9,
+                    -11, 4))
+
+
+def rock(fb, x, y, c, bg=0):
+    """Draw the asteroid icon."""
+    # a filled lumpy rock with craters cut out, a small one beside it
+    fb.poly(x - 1, y + 1, _ROCK, c, True)
+    fb.ellipse(x - 3, y - 2, 2, 2, bg, True)
+    fb.ellipse(x + 3, y + 4, 2, 2, bg, True)
+    fb.fill_rect(x + 8, y - 12, 4, 4, c)
+
+
 def gamepad(fb, x, y, c, bg=0):
     """Draw the gamepad icon."""
     # filled pad; d-pad and buttons are cut out in the background colour

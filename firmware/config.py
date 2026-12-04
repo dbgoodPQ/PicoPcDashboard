@@ -46,6 +46,7 @@ DEFAULT_SETTINGS = {
     "defender_best": 0,    # Core Defender high score
     "offroad": {},         # Orbit OffRoad: unlocks, best places and times
     "mines_best": {},      # Round Mines: best time (ms) per level
+    "asteroid_best": 0,    # Asteroid Ring high score
 }
 
 # Length of one Pomodoro "minute" in ms. Set to e.g. 5000 to test quickly.

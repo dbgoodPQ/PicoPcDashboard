@@ -38,6 +38,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 11k | Time sub menu: Pomodoro, Stopwatch and Timer grouped under a new clock icon (main menu: PC Stats, Games, Time, Tools, Settings) | ✅ tested on hardware |
 | 11l | Orbit OffRoad tuned on recorded play: gas levels are speeds (turning the knob down brakes to it, harder the more you turn, full gas never brakes), speed bar shows set gas and braking, crack restart at gas 2 with a TOO FAST warning, 5 laps, faster ghosts on Normal / Hard, OPTIONS page (HEAT off by default; WHEEL COLOR, AUTO-LEVEL, TOO FAST on, on every difficulty) | ✅ tested on hardware |
 | 12a | Round Mines: minesweeper on the round screen (76 square cells inside the circle), Easy / Normal / Hard = 8 / 12 / 16 bombs, rotate = next closed cell in reading order, click = mark then open, blank cells open all around, safe first open, best time per level | ✅ tested on hardware |
+| 12b | Asteroid Ring: ship in the centre aimed with the knob (10° per click), click fires (4 shots at most), rocks drift in from the edge and split big → medium → small, waves with more and faster rocks, 3 lives (+1 every 5 waves), shockwave and safe time after a hit, best score | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -47,7 +48,7 @@ Main menu (ring of icons, turn to pick, click to open):
 | Item | What it does |
 |---|---|
 | PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery, Claude plan usage (greyed out without the PC agent) |
-| Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad, Round Mines (best scores / times saved) |
+| Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad, Round Mines, Asteroid Ring (best scores / times saved) |
 | Time | sub menu: Pomodoro (focus / break timer), Stopwatch (start / pause / reset), Timer (countdown: set minutes, then seconds; alert at zero from any screen); all keep running in the background |
 | Tools | sub menu: dice, coin flip, random number picker |
 | Settings | knob direction, Pomodoro lengths, reset best scores |
@@ -105,6 +106,15 @@ cell with no bomb around opens all the cells around it (and on, through the
 blank cells). The first cell you open is never a bomb. Open every safe cell
 to win (your best time per level is saved); open a bomb and it's lost. The
 HUD beside the top rows shows the bombs left and the time.
+
+Asteroid Ring: your ship sits in the centre; rotate = aim (10° per click),
+click = fire (up to 4 shots on screen). Rocks drift in from the edge,
+aimed close to the ship. A hit splits a big rock into 2 medium ones (20
+points), a medium one into 2 small (50), a small one is gone (100). Each
+wave has one more big rock (up to 6) and is a little faster; clear the
+screen for the next one. A rock on the ship costs a life (3, +1 every 5
+waves): a shockwave clears the rocks close by and the ship is safe for 2 s.
+The HUD shows the score (top) and lives (bottom); the best score is saved.
 
 ## Hardware
 

@@ -1,5 +1,5 @@
 """Games sub menu (phase 7, Core Defender phase 8, Orbit OffRoad phase 10,
-Round Mines phase 12).
+Round Mines phase 12a, Asteroid Ring phase 12b).
 Games ring: rotate = pick, click = open, long press = back to main menu.
 In a game, long press pauses it and returns to the Games ring.
 Each game's code is loaded when it is first opened and freed when you go
@@ -13,6 +13,7 @@ from core import ui, icons
 SNAKE_COLOR = ui.rgb(150, 230, 50)   # same as apps/snake.py
 OFFROAD_COLOR = ui.rgb(255, 120, 40)  # same as apps/offroad/game.py
 MINES_COLOR = ui.rgb(230, 60, 60)     # same as apps/mines.py
+ASTEROID_COLOR = ui.rgb(170, 140, 255)  # same as apps/asteroids.py
 
 
 class GamesApp(MenuApp):
@@ -33,4 +34,6 @@ class GamesApp(MenuApp):
                     OFFROAD_COLOR, icons.truck),
             LazyApp(ctx, "apps.mines", "MinesApp", "Round Mines", MINES_COLOR,
                     icons.mine),
+            LazyApp(ctx, "apps.asteroids", "AsteroidsApp", "Asteroid Ring",
+                    ASTEROID_COLOR, icons.rock),
         ], root=False)
