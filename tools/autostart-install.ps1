@@ -32,7 +32,7 @@ $settings = New-ScheduledTaskSettingsSet `
 
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
     -Principal $principal -Settings $settings `
-    -Description "Streams PC stats to the Pico PC Dashboard" -Force | Out-Null
+    -Description "Records what the Pico PC Dashboard prints (crash and debug log)" -Force | Out-Null
 
 Start-ScheduledTask -TaskName $TaskName
 Write-Host "Installed and started '$TaskName'"

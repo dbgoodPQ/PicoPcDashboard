@@ -1,10 +1,10 @@
 # Pico PC Dashboard
 
 A Raspberry Pi Pico with a round 1.28" GC9A01 screen and a rotary encoder that sits next to your PC.
-It shows PC stats, plays small games and runs small tools. Everything is controlled with the knob.
+It plays small games and runs timers and small tools. Everything is controlled with the knob.
 
 - **Firmware:** MicroPython on the Pico (`firmware/`)
-- **PC agent:** Python script that streams stats over USB serial (`host/`)
+- **PC agent (optional):** Python script that records what the Pico prints over USB (crash and debug log, `host/`)
 
 ## Roadmap
 
@@ -43,6 +43,7 @@ It shows PC stats, plays small games and runs small tools. Everything is control
 | 13a | Screen saver: the screen goes black after 5, 10, 15 or 30 idle minutes (Settings > Screen off, default Never); a knob turn or press wakes it (that input only wakes), timer alerts wake it by themselves, games come back paused | ✅ tested on hardware |
 | 13b | Calculator in Tools: a 4 x 5 keypad (rotate = move, click = press), keys follow the round edge, + - x /, = filling the bottom, < (backspace), C, MC / MR / M+, pocket-calculator order (left to right, = repeats), exact decimal maths up to 10 digits, Error on divide by zero or overflow | ✅ tested on hardware |
 | 13c | Pomodoro settings moved into the Pomodoro app: the ready screen picks START / SETUP (replaces the one-session +/- min), SETUP edits Focus, Break, Long break, Long after and Auto next | ✅ tested on hardware |
+| 14 | PC Stats removed: the Pico is standalone (main menu: Games, Time, Tools, Settings), the serial link is gone from the firmware, the agent only records what the Pico prints (crash / debug log) | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
@@ -51,7 +52,6 @@ Main menu (ring of icons, turn to pick, click to open):
 
 | Item | What it does |
 |---|---|
-| PC Stats | CPU, RAM, GPU, temperature, disk + network graphs, battery, Claude plan usage (greyed out without the PC agent) |
 | Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad, Round Mines, Asteroid Ring, Sky Shield (best scores / times saved) |
 | Time | sub menu: Pomodoro (focus / break timer; turn = START / SETUP, its lengths and Auto next are set in SETUP), Stopwatch (start / pause / reset), Timer (countdown: set minutes, then seconds; alert at zero from any screen); all keep running in the background |
 | Tools | sub menu: dice, coin flip, random number picker, calculator |
@@ -201,9 +201,7 @@ Files on the Pico are imported before frozen code, so a normal `deploy.ps1`
 on top of a frozen firmware overrides it while you iterate; `-Frozen` removes
 those files again. Settings and best scores (`settings.json`) are kept.
 
-The Pico restarts into the menu. It also works without a PC (any USB power):
-PC Stats is greyed out ("no PC") until the agent is sending data, and if the
-agent stops while you are on Stats it returns to the menu.
+The Pico restarts into the menu. It needs no PC: any USB power will do.
 
 If the firmware ever crashes it shows the error, writes it to `error.log` on the
 Pico and restarts on a click (or after 15 s). Read the log with
@@ -212,20 +210,23 @@ Pico and restarts on a click (or after 15 s). Read the log with
 Set `DEBUG_PERF = True` in `config.py` to print the frame time per screen and
 the free memory over USB every 2 s (for development).
 
-## 5. Run the PC agent
+## 5. Run the PC agent (optional, for debugging)
 
 ```powershell
-python host\agent.py        # -v to see the data, --port COMx to force a port
+python host\agent.py        # --port COMx to force a port
 ```
+
+The agent sends nothing to the Pico: it records what the Pico prints (its boot
+message, a crash traceback, temporary debug lines) in
+`%LOCALAPPDATA%\PicoPcDashboard\agent.log`, as `pico: ...` lines.
 
 > Only one program can use the Pico's COM port at a time. Stop the agent (Ctrl-C) before deploying or using Thonny/mpremote.
 
-### Claude usage page (optional)
+### Claude usage in the Claude Code status line (optional)
 
-PC Stats can show how much of your Claude plan's limits you have used: an
-outer ring for the 5-hour window, an inner ring for the week, each with the
-time until it resets. The numbers come from Claude Code's status line (claude.ai
-Pro / Max / Ultra subscriptions only). Add to `~/.claude/settings.json`:
+`host/claude_statusline.py` shows how much of your Claude plan's limits you have
+used (claude.ai Pro / Max / Ultra) at the bottom of Claude Code, as
+`5h 23% | week 41%`. Add to `~/.claude/settings.json`:
 
 ```json
 "statusLine": {
@@ -234,11 +235,6 @@ Pro / Max / Ultra subscriptions only). Add to `~/.claude/settings.json`:
 }
 ```
 
-The script saves the limits to `~/.claude/picodash-usage.json` (the agent
-sends them to the Pico) and shows `5h 23% | week 41%` at the bottom of Claude
-Code. The numbers update after each Claude Code reply; a window whose reset
-time has passed shows 0 %. The page appears once data exists.
-
 ## 6. Autostart the agent with Windows (optional)
 
 ```powershell
@@ -246,8 +242,8 @@ time has passed shows 0 %. The page appears once data exists.
 .\tools\autostart-uninstall.ps1   # removes it
 ```
 
-- Log file: `%LOCALAPPDATA%\PicoPcDashboard\agent.log` (also records what the Pico prints,
-  e.g. its boot message or a crash traceback, as `pico: ...` lines)
+- Log file: `%LOCALAPPDATA%\PicoPcDashboard\agent.log` (what the Pico prints, e.g. its
+  boot message or a crash traceback, as `pico: ...` lines)
 - Only one agent runs at a time; a second copy exits immediately.
 - `tools\deploy.ps1` stops the task before copying firmware and restarts it afterwards.
 - To use mpremote/Thonny manually: `Stop-ScheduledTask "PicoPcDashboard Agent"`, then `Start-ScheduledTask "PicoPcDashboard Agent"` when done.
@@ -259,19 +255,19 @@ firmware/
   main.py            entry point / main loop
   config.py          pins + defaults
   drivers/           gc9a01.py (display), encoder.py
-  core/              app framework, ui helpers, serial link, settings, icons
-  apps/              menu, stats, settings, timers (pomodoro, stopwatch,
+  core/              app framework, ui helpers, settings, icons, screen saver
+  apps/              menu, settings, timers (pomodoro, stopwatch,
                      countdown), games (pong, snake, defender), tools (dice,
                      coin, pick)
   apps/offroad/      Orbit OffRoad: game.py (screens, drawing), physics.py
                      (truck + tuning values), tracks.py (planets, layouts),
                      ai.py (ghost drivers)
   tests/             on-device tests (mpremote run, not deployed):
-                     test_display, test_encoder, test_stats_redraw, stress
+                     test_display, test_encoder, stress
   tests/sim/         logic tests that run on the PC with plain Python
-host/agent.py        PC stats sender
-host/claude_statusline.py  Claude Code status line: saves plan usage for the agent
-docs/                wiring + protocol
+host/agent.py        records what the Pico prints (crash / debug log)
+host/claude_statusline.py  Claude Code status line: plan usage
+docs/                wiring
 tools/deploy.ps1     compile (.mpy) and copy firmware to the Pico (-Frozen: flash a build)
 tools/build_firmware.ps1  build MicroPython with the code frozen in (Docker)
 tools/firmware/      Dockerfile, build script and freeze manifest
@@ -292,7 +288,6 @@ On the Pico (stop the agent first, see above):
 
 ```powershell
 cd firmware
-mpremote run tests\test_stats_redraw.py   # Stats partial redraw = full redraw, timings
 mpremote run tests\stress.py              # 5 min random walk: MemoryErrors, free RAM
 ```
 

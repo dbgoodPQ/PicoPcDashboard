@@ -129,10 +129,9 @@ class AppManager:
 class Context:
     """Shared objects handed to every app."""
 
-    def __init__(self, display, encoder, link, settings, apps):
+    def __init__(self, display, encoder, settings, apps):
         self.display = display
         self.encoder = encoder
-        self.link = link
         self.settings = settings
         self.apps = apps
         self.background = []   # objects with tick(), called every loop

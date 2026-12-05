@@ -1,11 +1,11 @@
-"""Claude Code status line: saves your plan's usage limits for the Pico.
+"""Claude Code status line: shows your plan's usage limits.
 
 Claude Code runs this after each reply and passes the session data as JSON
 on stdin. For claude.ai Pro / Max / Ultra subscribers that includes
 `rate_limits`: the 5-hour and 7-day windows, each with `used_percentage`
-and `resets_at` (Unix seconds). They are saved to USAGE_FILE, which the PC
-agent reads and sends to the Pico, and shown in the status line as
-"5h 23% | week 41%".
+and `resets_at` (Unix seconds). They are shown in the status line as
+"5h 23% | week 41%" and saved to USAGE_FILE, so a window Claude Code leaves
+out keeps showing its last values.
 
 Setup, in ~/.claude/settings.json:
     "statusLine": {"type": "command",
@@ -35,7 +35,7 @@ def load(path):
 
 
 def save(path, data):
-    """Write atomically, so the agent never reads half a file."""
+    """Write atomically (never half a file)."""
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f)

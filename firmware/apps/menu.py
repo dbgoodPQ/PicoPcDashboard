@@ -108,8 +108,8 @@ class MenuApp(App):
         name = cur.name
         ui.text(fb, name, ui.CX, ui.CY - 4, ui.WHITE if ok else ui.GREY,
                 2 if len(name) <= 7 else 1)
-        ui.text(fb, "click to open" if ok else "no PC", ui.CX, ui.CY + 18,
-                ui.GREY)
+        ui.text(fb, "click to open" if ok else "not available", ui.CX,
+                ui.CY + 18, ui.GREY)
         line = self._timer_line()
         if line:
             ui.text(fb, line[0], ui.CX, ui.CY + 36, line[1])

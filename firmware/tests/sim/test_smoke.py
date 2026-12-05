@@ -1,6 +1,6 @@
 """Builds the real app tree (main.build) and clicks through every screen:
 menu redraw skipping, lazy loading/unloading, tools, settings score reset,
-Stats partial redraws, the menu timer line, glyph cache bounds, and a
+the menu timer line, glyph cache bounds, and a
 random walk over all screens looking for exceptions.
 Run: python firmware/tests/sim/test_smoke.py
 """
@@ -19,7 +19,6 @@ from core import ui                          # noqa: E402
 disp = _stubs.Display()
 main.display = disp
 ctx = main.build()
-ctx.link = _stubs.Link()
 apps = ctx.apps
 menu = apps.top
 
@@ -125,61 +124,10 @@ ev(LONG)
 check("apps.settings_app" not in sys.modules,
       "Settings unloaded at the main menu")
 
-print("stats partial redraw")
-open_item("PC Stats")
-full0 = disp.full
-frames(20)
-check(disp.full == full0, "no full redraw while the page stays the same")
-r0 = disp.rects
-ctx.link.bump(cpu=80, ram=20, gpu=60)
-frames(20)
-check(disp.rects > r0 and disp.full == full0,
-      "new values pushed as partial rects")
-ctx.link.bump(cpu=95)                   # colour change (red) -> ring redraw
-frames(20)
-for _ in range(8):
-    ev(ROTATE, 1)
-    for i in range(3):
-        ctx.link.bump(cpu=random.randint(0, 100),
-                      disk_r=random.randint(0, 9000),
-                      net_rx=random.randint(0, 900),
-                      bat=random.randint(0, 100))
-        frames(10)
-check(disp.full >= full0 + 7, "page change redraws in full")
-ev(LONG)
-
-print("stats: Claude usage page")
-import apps.stats as stats                    # noqa: E402
-ctx.link.data.pop("cl5", None)
-open_item("PC Stats")
-st = apps.top
-check("claude" not in st._pages(), "no usage data: no Claude page")
-ctx.link.bump(cl5=24, cl5r=2 * 3600 + 14 * 60, cl7=91, cl7r=-1)
-frames(5)
-check(st._pages()[:2] == ["ovr", "claude"],
-      "usage data: Claude page second, after the overview")
-for _ in range(10):                     # (Stats remembers its last page)
-    if st.page_id == "claude":
-        break
-    ev(ROTATE, 1)
-    frames(2)
-frames(40)
-texts = {k: v[0] for k, v in st._texts.items()}
-check(st.page_id == "claude" and texts.get("v5") == "24%" and
-      texts.get("r5") == "in 2h14" and texts.get("v7") == "91%" and
-      texts.get("r7") == "",
-      "5-hour and weekly %% with reset times: %s" % sorted(texts.items()))
-check(st._gauges[102][1] == ui.RED, "over 90 %: the weekly ring is red")
-secs = (-1, 30, 59 * 60, 3600, 3 * 86400 + 4 * 3600)
-check([stats.fmt_left(s) for s in secs]
-      == ["", "in 1m", "in 59m", "in 1h00", "in 3d 4h"],
-      "reset times read well")
-ev(LONG)
-
 print("time sub menu")
 check([i.name for i in menu.items] ==
-      ["PC Stats", "Games", "Time", "Tools", "Settings"],
-      "main menu: PC Stats, Games, Time, Tools, Settings")
+      ["Games", "Time", "Tools", "Settings"],
+      "main menu: Games, Time, Tools, Settings")
 open_item("Time")
 time_menu = apps.top
 check([i.name for i in time_menu.items] == ["Pomodoro", "Stopwatch", "Timer"],
@@ -225,8 +173,6 @@ for f in range(20000):
         r = random.random()
         apps.on_event(*((ROTATE, random.choice((1, -1))) if r < 0.62 else
                         (CLICK, 0) if r < 0.9 else (LONG, 0)))
-    if f % 30 == 0:
-        ctx.link.bump(cpu=random.randint(0, 100), ram=random.randint(0, 100))
     frames()
 check(True, "20000 random frames without an exception")
 

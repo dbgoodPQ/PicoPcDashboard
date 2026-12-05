@@ -62,8 +62,6 @@ def new_ctx(minutes):
     ctx.settings.set("saver_min", minutes)
     ctx.display = _stubs.Display()
     ctx.encoder = Enc()
-    ctx.link = _stubs.Link()
-    ctx.link.poll = lambda: None
     ctx.background = []
     ctx.apps = AppManager()
     ctx.saver = ScreenSaver(ctx)

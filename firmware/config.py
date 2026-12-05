@@ -24,9 +24,6 @@ ENC_STEPS_PER_DETENT = 2   # rests at both 00 and 11 (verified on hardware)
 LONG_PRESS_MS = 600
 DEBOUNCE_MS = 20
 
-# --- PC link ---
-LINK_TIMEOUT_MS = 3000     # no data for this long => PC Stats disabled
-
 # --- Main loop ---
 FPS = 30
 DEBUG_PERF = False         # print frame time + free memory over USB every 2 s

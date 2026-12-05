@@ -29,13 +29,6 @@ _TOMATO_LEAVES = tuple(_shape(((0, 0), (-1, -3), (0, -8), (1, -3)), d)
                        for d in (120, 150, 180, 210, 240))
 
 
-def stats(fb, x, y, c, bg=0):
-    """Draw the stats icon."""
-    fb.fill_rect(x - 9, y + 1, 5, 8, c)
-    fb.fill_rect(x - 2, y - 5, 5, 14, c)
-    fb.fill_rect(x + 5, y - 9, 5, 18, c)
-
-
 def pong(fb, x, y, c, bg=0):
     """Draw the pong icon."""
     fb.fill_rect(x - 11, y - 7, 3, 12, c)

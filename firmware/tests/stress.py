@@ -1,11 +1,10 @@
 """On-device stress test: random knob input wanders through every screen for
-~5 minutes while fake PC data arrives, counting MemoryErrors and checking
+~5 minutes, counting MemoryErrors and checking
 that 1 KB / 4 KB blocks can still be allocated.
 Run (agent stopped): mpremote run tests/stress.py
 settings.json is restored afterwards (the walk may reset best scores).
 """
 import gc
-import json
 import random
 import time
 
@@ -30,16 +29,6 @@ class FakeEncoder:
         return q
 
 
-def fake_stats():
-    """One line of PC stats as the agent sends it (random loads)."""
-    return json.dumps({
-        "cpu": random.randint(0, 100), "ram": 55,
-        "gpu": random.randint(0, 40), "cores": 12, "temp": 44,
-        "disk_r": random.randint(0, 9000), "disk_w": 30,
-        "net_rx": random.randint(0, 900), "net_tx": 5, "bat": 90,
-        "plug": True, "ram_used": 6.1, "ram_total": 11.4})
-
-
 def random_event():
     r = random.random()
     if r < 0.62:
@@ -55,15 +44,11 @@ min_free = 10 ** 9
 fails = {1024: 0, 4096: 0}
 visits = {}
 last = time.ticks_ms()
-t_data = 0
 frame_ms = 1000 // 30
 for f in range(FRAMES):
     now = time.ticks_ms()
     dt = time.ticks_diff(now, last)
     last = now
-    if time.ticks_diff(now, t_data) >= 1000:
-        t_data = now
-        ctx.link._handle(fake_stats())
     if f % 6 == 0:
         enc.q.append(random_event())
     try:

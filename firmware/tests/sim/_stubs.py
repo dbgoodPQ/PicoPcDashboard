@@ -109,27 +109,6 @@ class Display:
         self.rects += 1
 
 
-class Link:
-    """PC link with fixed sample data; bump() simulates a new sample."""
-
-    def __init__(self, data=None, connected=True):
-        self.data = dict(data or {"cpu": 10, "ram": 50, "gpu": 3, "disk_r": 5,
-                                  "disk_w": 1, "net_rx": 2, "net_tx": 1,
-                                  "bat": 80, "plug": True})
-        self.rx_count = 1
-        self._connected = connected
-
-    def connected(self):
-        return self._connected
-
-    def get(self, k, d=None):
-        return self.data.get(k, d)
-
-    def bump(self, **values):
-        self.data.update(values)
-        self.rx_count += 1
-
-
 def temp_settings_file():
     """Point core.settings at a throwaway file (tests never touch real
     data)."""

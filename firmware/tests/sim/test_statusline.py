@@ -1,5 +1,5 @@
-"""Claude plan usage on the PC side: the status line script saves the
-limits Claude Code passes it, the agent turns them into cl5 / cl7 keys."""
+"""host/claude_statusline.py: shows and saves the plan limits Claude Code
+passes it."""
 
 import importlib.util
 import io
@@ -70,23 +70,7 @@ sl.main()
 sys.stdout = out
 check(True, "bad input: no exception")
 
-print("agent")
-try:
-    agent = load("agent")
-except ImportError as e:            # psutil / pyserial not installed here
-    agent = None
-    print("  skip agent checks (%s)" % e)
-if agent is not None:
-    u = agent.claude_usage(path, now=NOW)
-    check(u == {"cl5": 24, "cl5r": 8040, "cl7": 50, "cl7r": 86400},
-          "sends %% and seconds to reset: %s" % u)
-    u = agent.claude_usage(path, now=NOW + 9000)
-    check(u["cl5"] == 0 and u["cl5r"] == -1 and u["cl7"] == 50,
-          "a window past its reset counts as 0 %%: %s" % u)
-    check(agent.claude_usage(os.path.join(tmp, "none.json")) == {},
-          "no file: nothing sent (the page stays hidden)")
-
 if failed:
     print("FAILED:", len(failed))
     sys.exit(1)
-print("CLAUDE USAGE OK")
+print("STATUS LINE OK")

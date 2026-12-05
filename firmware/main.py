@@ -32,15 +32,13 @@ def _load(module, name):
 
 
 def build():
-    """Create the encoder, PC link, settings, app stack and menus; return the
-    shared Context."""
+    """Create the encoder, settings, app stack and menus; return the shared
+    Context."""
     Encoder = _load("drivers.encoder", "Encoder")
-    SerialLink = _load("core.serial_link", "SerialLink")
     Settings = _load("core.settings", "Settings")
     AppManager = _load("core.app", "AppManager")
     Context = _load("core.app", "Context")
     MenuApp = _load("apps.menu", "MenuApp")
-    StatsApp = _load("apps.stats", "StatsApp")
     GamesApp = _load("apps.games", "GamesApp")
     PomodoroApp = _load("apps.pomodoro", "PomodoroApp")
     StopwatchApp = _load("apps.stopwatch", "StopwatchApp")
@@ -54,9 +52,8 @@ def build():
                       steps_per_detent=config.ENC_STEPS_PER_DETENT,
                       long_ms=config.LONG_PRESS_MS,
                       debounce_ms=config.DEBOUNCE_MS)
-    link = SerialLink(config.LINK_TIMEOUT_MS)
     apps = AppManager()
-    ctx = Context(display, encoder, link, settings, apps)
+    ctx = Context(display, encoder, settings, apps)
     ctx.apply_settings()
     ctx.saver = _load("core.saver", "ScreenSaver")(ctx)
 
@@ -69,13 +66,9 @@ def build():
     stopwatch = StopwatchApp(ctx)
     ctx.stopwatch = stopwatch.sw
 
-    stats = StatsApp(ctx)
-    ctx.background.append(stats)  # records disk / network history
-
-    # Stats and the timers run in the background, so they stay loaded.
+    # The timers run in the background, so they stay loaded.
     # Games (inside GamesApp), Tools and Settings load only when opened.
     items = [
-        stats,
         GamesApp(ctx),
         TimersApp(ctx, [pomodoro, stopwatch, countdown]),
         LazyApp(ctx, "apps.tools", "ToolsApp", "Tools", ui.PURPLE,
@@ -83,7 +76,7 @@ def build():
         LazyApp(ctx, "apps.settings_app", "SettingsApp", "Settings", ui.GREY,
                 icons.gear),
     ]
-    apps.push(MenuApp(ctx, items))  # always boot to the menu, PC or not
+    apps.push(MenuApp(ctx, items))
     return ctx
 
 
@@ -140,7 +133,6 @@ def run():
 def step(ctx, dt):
     """One frame: input, background tasks, simulation, drawing (not while
     the screen saver has the screen off)."""
-    ctx.link.poll()
     for task in ctx.background:
         task.tick()
     events = ctx.saver.filter(ctx.encoder.poll(), dt)
