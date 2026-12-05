@@ -1,7 +1,7 @@
 """Builds the real app tree (main.build) and clicks through every screen:
-menu redraw skipping, lazy loading/unloading, tools, settings score reset,
-the menu timer line, glyph cache bounds, and a
-random walk over all screens looking for exceptions.
+the clock home screen and its navigation, menu redraw skipping, lazy
+loading/unloading, tools, settings score reset, the menu timer line, glyph
+cache bounds, and a random walk over all screens looking for exceptions.
 Run: python firmware/tests/sim/test_smoke.py
 """
 
@@ -20,7 +20,8 @@ disp = _stubs.Display()
 main.display = disp
 ctx = main.build()
 apps = ctx.apps
-menu = apps.top
+clock = apps.top
+menu = clock.menu
 
 
 def frames(n=1, dt=33):
@@ -38,12 +39,30 @@ def ev(evt, val=0):
 
 
 def open_item(name):
+    if apps.top is clock:
+        ev(CLICK)                     # the clock opens the main menu
     m = apps.top
     names = [i.name for i in m.items]
     m.sel = names.index(name)
     ev(CLICK)
     check(apps.top.name == name, "opened " + name)
 
+
+print("clock")
+check(clock.name == "Clock", "boots to the clock")
+frames()
+before = disp.full
+frames(10)
+check(disp.full == before, "the clock is redrawn only when the time changes")
+frames(31)
+check(disp.full == before + 1, "...once a second")
+ev(LONG)
+check(apps.top is clock, "long press on the clock does nothing")
+ev(CLICK)
+check(apps.top is menu, "click: the main menu")
+ev(LONG)
+check(apps.top is clock, "long press in the main menu: back to the clock")
+ev(CLICK)
 
 print("menu")
 frames()
@@ -87,13 +106,13 @@ for name in ("Snake", "Defender", "Orbit OffRoad"):
     ev(LONG)
 check("apps.offroad.physics" in sys.modules,
       "OffRoad package loaded while in Games")
-ev(LONG)                                # back to the main menu
-check(apps.top is menu, "back at the main menu")
+ev(LONG)                                # back to the clock
+check(apps.top is clock, "long press from the Games ring: the clock")
 for mod in ("apps.pong", "apps.snake", "apps.defender", "apps.offroad",
             "apps.offroad.game", "apps.offroad.physics",
             "apps.offroad.tracks", "apps.mines",
             "apps.asteroids", "apps.skyshield"):
-    check(mod not in sys.modules, mod + " unloaded at the main menu")
+    check(mod not in sys.modules, mod + " unloaded at the clock")
 
 print("tools")
 open_item("Tools")
@@ -105,7 +124,7 @@ for i in range(len(tools.items)):
     frames(80)
     ev(LONG)
 ev(LONG)
-check("apps.tools" not in sys.modules, "Tools unloaded at the main menu")
+check("apps.tools" not in sys.modules, "Tools unloaded at the clock")
 
 print("settings: reset scores")
 ctx.settings.set("snake_best", 12)
@@ -122,7 +141,7 @@ ev(CLICK)
 check(ctx.settings.get("snake_best") == 0, "Scores reset to 0")
 ev(LONG)
 check("apps.settings_app" not in sys.modules,
-      "Settings unloaded at the main menu")
+      "Settings unloaded at the clock")
 
 print("time sub menu")
 check([i.name for i in menu.items] ==
@@ -146,20 +165,23 @@ line = time_menu._timer_line()
 check(line is not None, "running timers shown in the Time menu: %r"
       % (line[0],))
 ev(LONG)
-check(apps.top is menu, "long press: Time -> main menu")
+check(apps.top is clock, "long press: Time -> clock")
 line = menu._timer_line()
 check(line is not None, "running timers shown in the main menu: %r"
       % (line[0],))
+import apps.menu as menu_mod                  # noqa: E402
+check(clock.frame_key()[1] == menu_mod.timer_line(ctx) is not None,
+      "...and on the clock")
 ctx.countdown.reset()
 ctx.stopwatch.reset()
 
-print("timer alert from the main menu")
+print("timer alert from the clock")
 ctx.countdown.total_s = 1
 ctx.countdown.start()
 frames(40)
-check(apps.top.name == "Timer", "the Timer alert pops up over the menu")
+check(apps.top.name == "Timer", "the Timer alert pops up over the clock")
 ev(LONG)
-check(apps.top is menu, "long press after the alert: back to the menu")
+check(apps.top is clock, "long press after the alert: back to the clock")
 
 print("glyph cache")
 for i in range(3000):

@@ -1,10 +1,13 @@
 """Settings: rotate = pick item, click = edit/confirm, rotate while editing
 = change value, long press = back (saves).
 The same screen with POMO_ITEMS is the Pomodoro SETUP page.
+"Set time" opens the Set time screen (apps.settime).
 "Screen off" steps through SAVER_MIN (0 = Never).
 "Scores" resets the Snake / Defender / Asteroid / Sky Shield best scores:
 click, turn to YES, click.
 """
+
+import sys
 
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
@@ -12,6 +15,7 @@ from core import ui, icons
 
 # (label, key, kind, min, max, step, choices-or-format)
 ITEMS = (
+    ("Set time", None, "clock", 0, 0, 0, None),
     ("Knob dir", "enc_reverse", "bool", 0, 1, 1, ("Normal", "Reversed")),
     ("Screen off", "saver_min", "pick", 0, 0, 1, None),
     ("Scores", None, "reset", 0, 1, 1, ("NO", "YES")),
@@ -46,6 +50,7 @@ class SettingsApp(App):
     def enter(self):
         self.editing = False
         self.confirm = 0
+        sys.modules.pop("apps.settime", None)   # back from Set time: free it
 
     def exit(self):
         self.ctx.settings.save()
@@ -68,6 +73,9 @@ class SettingsApp(App):
             else:
                 s.set(key, max(lo, min(hi, s.get(key) + val * step)))
                 self.ctx.apply_settings()
+        elif evt == CLICK and kind == "clock":
+            from apps.settime import SetTimeApp
+            self.ctx.apps.push(SetTimeApp(self.ctx))
         elif evt == CLICK:
             self.editing = not self.editing
             if kind == "reset":
@@ -82,8 +90,11 @@ class SettingsApp(App):
             self.ctx.apps.pop()
 
     def frame_key(self):
-        key = self.items[self.sel][1]
-        v = self.ctx.settings.get(key) if key else self._scores()
+        key, kind = self.items[self.sel][1:3]
+        if kind == "clock":
+            v = self.ctx.clock.now()[:5]
+        else:
+            v = self.ctx.settings.get(key) if key else self._scores()
         return (self.sel, self.editing, self.confirm, v)
 
     def _scores(self):
@@ -95,6 +106,10 @@ class SettingsApp(App):
         accent = ui.YELLOW if self.editing else ui.WHITE
         if kind == "reset":
             self._draw_reset(fb, label, choices, accent)
+            ui.page_dots(fb, len(self.items), self.sel)
+            return
+        if kind == "clock":
+            self._draw_clock(fb, label)
             ui.page_dots(fb, len(self.items), self.sel)
             return
         v = self.ctx.settings.get(key)
@@ -117,6 +132,15 @@ class SettingsApp(App):
         ui.text(fb, "click: done" if self.editing else "click: edit",
                 ui.CX, ui.CY + 46, ui.GREY)
         ui.page_dots(fb, len(self.items), self.sel)
+
+    def _draw_clock(self, fb, label):
+        y, mo, d, h, mi, _ = self.ctx.clock.now()
+        ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360, ui.DARK, 6)
+        ui.text(fb, self.title, ui.CX, 40, ui.GREY)
+        ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)
+        ui.text(fb, "%02d:%02d" % (h, mi), ui.CX, ui.CY + 8, ui.WHITE, 2)
+        ui.text(fb, "%d-%02d-%02d" % (y, mo, d), ui.CX, ui.CY + 26, ui.GREY)
+        ui.text(fb, "click: set", ui.CX, ui.CY + 46, ui.GREY)
 
     def _draw_reset(self, fb, label, choices, accent):
         ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360,

@@ -8,6 +8,10 @@
 #                                main.py and config.py. Frozen code runs from
 #                                flash and leaves the most RAM free.
 #   -Port COM5                   instead of auto-detecting the Pico
+#   .\tools\deploy.ps1 -SetTime  Only copy the PC's time to the clock module
+#                                (e.g. after a daylight saving change).
+#
+# Every deploy also copies the PC's local time to the clock module (DS3231).
 #
 # Files on the Pico's filesystem are imported before frozen ones, so a
 # development deploy on top of a frozen firmware overrides it (handy while
@@ -20,7 +24,13 @@
 # The autostart agent task holds the COM port: it is stopped first and started
 # again afterwards. A manually started agent must be stopped by hand (Ctrl-C).
 
-param([string]$Port = "auto", [switch]$Frozen)
+param([string]$Port = "auto", [switch]$Frozen, [switch]$SetTime)
+
+function Get-SetTimeCode {
+    # Python run on the Pico: the PC's local time, taken right before sending
+    $t = Get-Date
+    "from core.rtc import set_now; set_now($($t.Year), $($t.Month), $($t.Day), $($t.Hour), $($t.Minute), $($t.Second))"
+}
 
 $ErrorActionPreference = "Stop"
 $fw = (Resolve-Path (Join-Path $PSScriptRoot "..\firmware")).Path
@@ -29,7 +39,10 @@ $uf2 = Join-Path $build "picodash-firmware.uf2"
 $Packages = "core", "drivers", "apps"
 
 # ---- compile / build ----
-if ($Frozen) {
+if ($SetTime) {
+    # nothing to build
+}
+elseif ($Frozen) {
     & (Join-Path $PSScriptRoot "build_firmware.ps1")
 }
 else {
@@ -41,7 +54,7 @@ else {
             $rel = $src.FullName.Substring($fw.Length + 1).Replace("\", "/")
             $out = Join-Path $build ($rel -replace "\.py$", ".mpy")
             New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
-            # -s keeps the short path in tracebacks (e.g. "apps/stats.py")
+            # -s keeps the short path in tracebacks (e.g. "apps/clock.py")
             python -m mpy_cross -s $rel -o $out $src.FullName
             if ($LASTEXITCODE -ne 0) { throw "mpy-cross failed on $rel" }
         }
@@ -72,6 +85,10 @@ function Wait-Until([scriptblock]$cond, [int]$seconds, [string]$what) {
 Push-Location $build
 try {
     $ErrorActionPreference = "Continue"
+    if ($SetTime) {
+        mpremote connect $Port exec (Get-SetTimeCode) + reset
+        return
+    }
     if ($Frozen) {
         Write-Host "Rebooting the Pico into its bootloader..."
         mpremote connect $Port bootloader
@@ -110,11 +127,13 @@ for d in ('core', 'drivers', 'apps'):
 "@
     mpremote connect $Port run $wipe
     if ($Frozen) {
-        mpremote connect $Port cp main.py config.py : + reset
+        mpremote connect $Port cp main.py config.py :
     }
     else {
-        mpremote connect $Port cp -r core drivers apps : + cp main.py config.py : + reset
+        mpremote connect $Port cp -r core drivers apps : + cp main.py config.py :
     }
+    # the time is taken right before it is sent (copying can take a while)
+    mpremote connect $Port exec (Get-SetTimeCode) + reset
 }
 finally {
     Pop-Location

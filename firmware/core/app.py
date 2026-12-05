@@ -72,6 +72,14 @@ class AppManager:
             self.stack.pop().exit()
             self.stack[-1].enter()
 
+    def replace(self, app):
+        """Close the top app and open `app` in its place: back from `app`
+        returns to the app that was below (the menu opening an app)."""
+        if self.stack:
+            self.stack.pop().exit()
+        self.stack.append(app)
+        app.enter()
+
     def bring_to_front(self, app):
         """Show `app` now (e.g. a timer alert); back returns to here."""
         self.alerts += 1
@@ -135,6 +143,7 @@ class Context:
         self.settings = settings
         self.apps = apps
         self.background = []   # objects with tick(), called every loop
+        self.clock = None      # core.rtc.Clock (wall-clock time)
         self.pomodoro = None   # PomodoroTimer (mini countdown elsewhere)
         self.countdown = None  # Countdown timer   } shown in the menu while
         self.stopwatch = None  # Stopwatch         } they run in the background

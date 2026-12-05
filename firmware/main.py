@@ -32,13 +32,15 @@ def _load(module, name):
 
 
 def build():
-    """Create the encoder, settings, app stack and menus; return the shared
-    Context."""
+    """Create the encoder, settings, clock, app stack and menus; return the
+    shared Context."""
     Encoder = _load("drivers.encoder", "Encoder")
     Settings = _load("core.settings", "Settings")
     AppManager = _load("core.app", "AppManager")
     Context = _load("core.app", "Context")
     MenuApp = _load("apps.menu", "MenuApp")
+    ClockApp = _load("apps.clock", "ClockApp")
+    Clock = _load("core.rtc", "Clock")
     GamesApp = _load("apps.games", "GamesApp")
     PomodoroApp = _load("apps.pomodoro", "PomodoroApp")
     StopwatchApp = _load("apps.stopwatch", "StopwatchApp")
@@ -55,6 +57,7 @@ def build():
     apps = AppManager()
     ctx = Context(display, encoder, settings, apps)
     ctx.apply_settings()
+    ctx.clock = Clock()     # reads the DS3231 module into the Pico's RTC
     ctx.saver = _load("core.saver", "ScreenSaver")(ctx)
 
     pomodoro = PomodoroApp(ctx)
@@ -76,7 +79,7 @@ def build():
         LazyApp(ctx, "apps.settings_app", "SettingsApp", "Settings", ui.GREY,
                 icons.gear),
     ]
-    apps.push(MenuApp(ctx, items))
+    apps.push(ClockApp(ctx, MenuApp(ctx, items)))   # boot to the clock
     return ctx
 
 

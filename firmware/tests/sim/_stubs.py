@@ -64,8 +64,46 @@ class Pin:
         pass
 
 
+class I2C:
+    """I2C bus; `devices` maps an address to its 256 registers (none = no
+    module connected)."""
+    devices = {}
+
+    def __init__(self, *a, **k):
+        pass
+
+    def scan(self):
+        return list(I2C.devices)
+
+    def readfrom_mem(self, addr, reg, n):
+        if addr not in I2C.devices:
+            raise OSError(5)
+        return bytes(I2C.devices[addr][reg:reg + n])
+
+    def writeto_mem(self, addr, reg, data):
+        if addr not in I2C.devices:
+            raise OSError(5)
+        I2C.devices[addr][reg:reg + len(data)] = data
+
+
+class RTC:
+    """The Pico's RTC, running on the fake clock (starts 2021-01-01 like a
+    Pico that was never set)."""
+    base = 1609459200          # seconds at fake clock 0
+
+    def datetime(self, t=None):
+        import calendar
+        if t is None:
+            g = time.gmtime(RTC.base + _clock[0] // 1000)
+            return (g[0], g[1], g[2], g[6], g[3], g[4], g[5], 0)
+        RTC.base = (calendar.timegm((t[0], t[1], t[2], t[4], t[5], t[6],
+                                     0, 0, 0)) - _clock[0] // 1000)
+
+
 machine = types.ModuleType("machine")
 machine.Pin = Pin
+machine.I2C = I2C
+machine.RTC = RTC
 machine.freq = lambda f=None: None
 machine.reset = lambda: None
 machine.disable_irq = lambda: 0

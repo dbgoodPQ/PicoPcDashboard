@@ -31,6 +31,22 @@ For a module that does have a BL pin, wire it to a free GPIO (e.g. GP7) and set 
 
 Power the encoder from **3V3, not VBUS/5V**: the Pico's GPIOs are not 5V-tolerant.
 
+## ZS-042 real-time clock module (DS3231, I2C0)
+
+| Module pin | Pico pin | GPIO |
+|---|---|---|
+| VCC | 3V3(OUT) (pin 36) | – |
+| GND | GND | – |
+| SDA | pin 6 | GP4 (I2C0 SDA) |
+| SCL | pin 7 | GP5 (I2C0 SCL) |
+| 32K, SQW | not connected | – |
+
+The module has its own pull-up resistors. Keep VCC on **3V3**: the ZS-042
+tries to recharge its coin cell, which barely happens at 3.3 V (fine with a
+normal CR2032) but would at 5 V. Without the module the clock runs from the
+Pico's own RTC and shows "no clock module"; it then forgets the time when
+unplugged.
+
 ## Controls
 
 | Action | Meaning |

@@ -1,4 +1,7 @@
-"""Root menu: apps arranged around the ring, rotate to pick, click to open.
+"""Main menu: apps arranged around the ring, rotate to pick, click to open,
+long press = back to the clock. An app opened from it replaces it, so its
+long press also returns to the clock. Sub menus (root=False) keep the
+usual stack: back from an app returns to the sub menu.
 Timers running in the background (Pomodoro, Timer, Stopwatch, in the Time
 sub menu) are shown on a small line in the centre of every menu, cycling
 every 2 s when several are active.
@@ -22,6 +25,27 @@ def _mmss(secs):
     return "%02d:%02d" % (secs // 60, secs % 60)
 
 
+def timer_line(c):
+    """(text, colour) for a timer running in the background, or None."""
+    lines = []
+    p = c.pomodoro
+    if p is not None and p.active():
+        secs = (p.remaining_ms() + 999) // 1000
+        lines.append(("%s %s" % (p.label(), _mmss(secs)),
+                      p.color() if p.running() else ui.GREY))
+    t = c.countdown
+    if t is not None and t.active():
+        lines.append(("TIMER " + _mmss((t.remaining_ms() + 999) // 1000),
+                      ui.ORANGE if t.running() else ui.GREY))
+    s = c.stopwatch
+    if s is not None and s.active():
+        lines.append(("WATCH " + _mmss(s.elapsed_ms() // 1000),
+                      ui.YELLOW if s.running() else ui.GREY))
+    if not lines:
+        return None
+    return lines[(time.ticks_ms() // TIMER_CYCLE_MS) % len(lines)]
+
+
 class MenuApp(App):
     """A ring of apps: rotate to pick, click to open. Also the base of the sub
     menus."""
@@ -41,9 +65,13 @@ class MenuApp(App):
             item = self.items[self.sel]
             if item.available():
                 load = getattr(item, "load", None)  # LazyApp: import on open
-                self.ctx.apps.push(load() if load else item)
-        elif evt == LONG and not self.root:
-            self.ctx.apps.pop()  # sub menu: back; the root menu ignores it
+                app = load() if load else item
+                if self.root:
+                    self.ctx.apps.replace(app)  # its back goes to the clock
+                else:
+                    self.ctx.apps.push(app)
+        elif evt == LONG:
+            self.ctx.apps.pop()  # main menu: to the clock; sub menu: back
 
     def enter(self):
         if self.root:
@@ -52,25 +80,7 @@ class MenuApp(App):
             gc.collect()
 
     def _timer_line(self):
-        """(text, colour) for a timer running in the background, or None."""
-        c = self.ctx
-        lines = []
-        p = c.pomodoro
-        if p is not None and p.active():
-            secs = (p.remaining_ms() + 999) // 1000
-            lines.append(("%s %s" % (p.label(), _mmss(secs)),
-                          p.color() if p.running() else ui.GREY))
-        t = c.countdown
-        if t is not None and t.active():
-            lines.append(("TIMER " + _mmss((t.remaining_ms() + 999) // 1000),
-                          ui.ORANGE if t.running() else ui.GREY))
-        s = c.stopwatch
-        if s is not None and s.active():
-            lines.append(("WATCH " + _mmss(s.elapsed_ms() // 1000),
-                          ui.YELLOW if s.running() else ui.GREY))
-        if not lines:
-            return None
-        return lines[(time.ticks_ms() // TIMER_CYCLE_MS) % len(lines)]
+        return timer_line(self.ctx)
 
     def frame_key(self):
         return (self.sel, tuple(i.available() for i in self.items),

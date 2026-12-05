@@ -24,6 +24,11 @@ ENC_STEPS_PER_DETENT = 2   # rests at both 00 and 11 (verified on hardware)
 LONG_PRESS_MS = 600
 DEBOUNCE_MS = 20
 
+# --- Real-time clock: ZS-042 module (DS3231) on I2C0 ---
+RTC_I2C_ID = 0
+RTC_SDA = 4
+RTC_SCL = 5
+
 # --- Main loop ---
 FPS = 30
 DEBUG_PERF = False         # print frame time + free memory over USB every 2 s

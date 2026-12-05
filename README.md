@@ -44,9 +44,14 @@ It plays small games and runs timers and small tools. Everything is controlled w
 | 13b | Calculator in Tools: a 4 x 5 keypad (rotate = move, click = press), keys follow the round edge, + - x /, = filling the bottom, < (backspace), C, MC / MR / M+, pocket-calculator order (left to right, = repeats), exact decimal maths up to 10 digits, Error on divide by zero or overflow | ✅ tested on hardware |
 | 13c | Pomodoro settings moved into the Pomodoro app: the ready screen picks START / SETUP (replaces the one-session +/- min), SETUP edits Focus, Break, Long break, Long after and Auto next | ✅ tested on hardware |
 | 14 | PC Stats removed: the Pico is standalone (main menu: Games, Time, Tools, Settings), the serial link is gone from the firmware, the agent only records what the Pico prints (crash / debug log) | ✅ tested on hardware |
+| 15 | Real-time clock: ZS-042 module (DS3231) on I2C0 (GP4 / GP5), the clock is the home screen (24 h HH:MM, seconds, date, running timer line), click = main menu, apps opened from the main menu return to the clock, Settings > Set time (hour, minute, day, month, year), every deploy copies the PC's time (`deploy.ps1 -SetTime` for only that) | ✅ tested on hardware |
 | later | more games / tools, ghost lap for Orbit OffRoad, ... | |
 
 ## Features
+
+Home screen: a 24-hour clock (time from the ZS-042 module, seconds, date,
+a running timer). Click = main menu; leaving an app opened from the main
+menu, or a long press in the main menu, returns to the clock.
 
 Main menu (ring of icons, turn to pick, click to open):
 
@@ -55,9 +60,10 @@ Main menu (ring of icons, turn to pick, click to open):
 | Games | sub menu: Pong vs CPU (level picked on its start screen), Ring Snake, Core Defender, Orbit OffRoad, Round Mines, Asteroid Ring, Sky Shield (best scores / times saved) |
 | Time | sub menu: Pomodoro (focus / break timer; turn = START / SETUP, its lengths and Auto next are set in SETUP), Stopwatch (start / pause / reset), Timer (countdown: set minutes, then seconds; alert at zero from any screen); all keep running in the background |
 | Tools | sub menu: dice, coin flip, random number picker, calculator |
-| Settings | knob direction, screen off (screen saver), reset best scores |
+| Settings | set time, knob direction, screen off (screen saver), reset best scores |
 
-Timers running in the background are shown in the centre of the menu.
+Timers running in the background are shown in the centre of the menu and on
+the clock.
 
 ## Controls
 
@@ -197,6 +203,10 @@ only `main.py` and `config.py`. Needs **Docker Desktop** running; the first buil
 downloads the MicroPython source and toolchain and takes a few minutes
 (`tools\build_firmware.ps1` builds without flashing; output `build\picodash-firmware.uf2`).
 
+Every deploy also copies the PC's local time to the clock module;
+`.\tools\deploy.ps1 -SetTime` does only that (e.g. after a daylight saving
+change).
+
 Files on the Pico are imported before frozen code, so a normal `deploy.ps1`
 on top of a frozen firmware overrides it while you iterate; `-Frozen` removes
 those files again. Settings and best scores (`settings.json`) are kept.
@@ -254,9 +264,10 @@ used (claude.ai Pro / Max / Ultra) at the bottom of Claude Code, as
 firmware/
   main.py            entry point / main loop
   config.py          pins + defaults
-  drivers/           gc9a01.py (display), encoder.py
-  core/              app framework, ui helpers, settings, icons, screen saver
-  apps/              menu, settings, timers (pomodoro, stopwatch,
+  drivers/           gc9a01.py (display), encoder.py, ds3231.py (clock)
+  core/              app framework, ui helpers, settings, icons, screen saver,
+                     rtc (wall-clock time)
+  apps/              clock (home), set time, menu, settings, timers (pomodoro, stopwatch,
                      countdown), games (pong, snake, defender), tools (dice,
                      coin, pick)
   apps/offroad/      Orbit OffRoad: game.py (screens, drawing), physics.py
