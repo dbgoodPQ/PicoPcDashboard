@@ -58,13 +58,14 @@ def play(level, shots=400, seed=1):
     def new_shot():
         me["wait"] = random.uniform(*REACT)
         me["judge"] = random.gauss(0, JUDGE)
-        me["aim"] = max(-0.95, min(0.95, random.gauss(0, AIM))) * pong.PAD_HW
+        me["aim"] = (max(-0.95, min(0.95, random.gauss(0, AIM))) *
+                     pong.PADDLE_HALF_DEG)
         me["acc"] = 0.0
 
     new_shot()
-    up = g.vy < 0
+    up = g.ball_vel_y < 0
     while cpu_miss + cpu_ret + you_miss + you_ret < shots * 2:
-        ex = g._predict_exit()
+        ex = g._predict_arrival_angle()
         if ex is not None and ex < 180:          # ball coming to the player
             tgt = ex - me["aim"] + me["judge"]
             if me["wait"] > 0:
@@ -72,13 +73,13 @@ def play(level, shots=400, seed=1):
             else:
                 me["acc"] += KNOB * 0.033
                 while (me["acc"] >= pong.PAD_STEP and
-                       abs(tgt - g.player) > pong.PAD_STEP / 2):
+                       abs(tgt - g.player_angle) > pong.PAD_STEP / 2):
                     me["acc"] -= pong.PAD_STEP
-                    g.on_event(ROTATE, 1 if tgt > g.player else -1)
-                if abs(tgt - g.player) <= pong.PAD_STEP / 2:
+                    g.on_event(ROTATE, 1 if tgt > g.player_angle else -1)
+                if abs(tgt - g.player_angle) <= pong.PAD_STEP / 2:
                     me["acc"] = 0.0
         score = g.score[:]
-        fast = g.speed >= FAST
+        fast = g.ball_speed >= FAST
         g.update(33)
         if g.state == pong.POINT:
             if g.score[0] > score[0]:
@@ -88,10 +89,10 @@ def play(level, shots=400, seed=1):
             you_miss += g.score[1] > score[1]
             g.score = [0, 0]
             g._serve()
-            up = g.vy < 0
+            up = g.ball_vel_y < 0
             new_shot()
             continue
-        now_up = g.vy < 0
+        now_up = g.ball_vel_y < 0
         if up and not now_up:                    # CPU sent it back
             cpu_ret += 1
             by_speed[fast][1] += 1
@@ -120,20 +121,21 @@ def edge_shot_miss(level, a, off, tries=20):
         random.seed(seed)
         g = new_game(level)
         g._serve()
-        rad = a * pong._D2R
-        g.bx = g.by = 0.0                    # ball on its way to angle a
-        g.vx, g.vy = math.cos(rad), math.sin(rad)
-        g.cpu = g.ai_target = g._home()
-        g.player = a - off * pong.PAD_HW
+        rad = a * pong.D2R
+        g.ball_x = g.ball_y = 0.0            # ball on its way to angle a
+        g.ball_vel_x, g.ball_vel_y = math.cos(rad), math.sin(rad)
+        g.cpu_angle = g.cpu_target_angle = g._cpu_home_angle()
+        g.player_angle = a - off * pong.PADDLE_HALF_DEG
         r = pong.R_HIT + 0.1
-        g.bx, g.by = r * math.cos(rad), r * math.sin(rad)
-        g.speed = (pong.LEVELS[level][3] + pong.LEVELS[level][4]) / 2
-        g._at_ring(r * r)                    # the player's hit
+        g.ball_x, g.ball_y = r * math.cos(rad), r * math.sin(rad)
+        g.ball_speed = (pong.LEVELS[level][pong.BALL_START_SPEED] +
+                        pong.LEVELS[level][pong.BALL_MAX_SPEED]) / 2
+        g._ball_at_ring(r * r)               # the player's hit
         for _ in range(200):
             g.update(20)
-            if g.missed or g.vy > 0:
+            if g.ball_missed or g.ball_vel_y > 0:
                 break
-        miss += g.missed
+        miss += g.ball_missed
     return miss / tries
 
 

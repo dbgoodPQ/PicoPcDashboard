@@ -83,10 +83,10 @@ check(ctx.settings.get("pong_level") == 2 and pong.state == 0,
       "start screen: the knob picks the level (stops at Hard)")
 ev(ROTATE, -1)
 check(ctx.settings.get("pong_level") == 1, "...and back to Normal")
-paddle = pong.player
+paddle = pong.player_angle
 ev(CLICK)
 ev(ROTATE, 1)
-check(pong.state == 1 and pong.player != paddle,   # 1 = PLAY
+check(pong.state == 1 and pong.player_angle != paddle,   # 1 = PLAY
       "click starts; in a game the knob moves the paddle")
 frames(30)
 ev(LONG)                                      # pause, back to the Games ring
