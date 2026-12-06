@@ -17,13 +17,13 @@ from core.events import CLICK, ROTATE   # noqa: E402
 
 class Settings:
     def __init__(self):
-        self.d = {"defender_best": 0}
+        self.data = {"defender_best": 0}
 
-    def get(self, k):
-        return self.d[k]
+    def get(self, key):
+        return self.data[key]
 
-    def set(self, k, v):
-        self.d[k] = v
+    def set(self, key, value):
+        self.data[key] = value
 
     def save(self):
         pass
@@ -41,59 +41,61 @@ class Ctx:
 
 
 def play(aim, max_level=7, max_frames=200000):
-    g = defender.DefenderApp(Ctx())
-    d = _stubs.Display()
-    g.render(d)
-    g.on_event(CLICK, 0)
+    game = defender.DefenderApp(Ctx())
+    display = _stubs.Display()
+    game.render(display)
+    game.on_event(CLICK, 0)
     frames = 0
-    while (frames < max_frames and g.state != defender.OVER and
-           g.level <= max_level):
-        if g.state == defender.SERVE:
-            g.on_event(CLICK, 0)
-        if g.state == defender.PLAY and aim:
-            g.pad = (math.degrees(math.atan2(g.by, g.bx)) % 360 +
-                     random.uniform(-15, 15))
-        g.update(33)
-        g.render(d)
+    while (frames < max_frames and game.state != defender.OVER and
+           game.level <= max_level):
+        if game.state == defender.SERVE:
+            game.on_event(CLICK, 0)
+        if game.state == defender.PLAY and aim:
+            ball_angle = math.degrees(math.atan2(game.ball_y, game.ball_x))
+            game.paddle_angle = (ball_angle % 360 +
+                                 random.uniform(-15, 15))
+        game.update(33)
+        game.render(display)
         frames += 1
-    return g
+    return game
 
 
 random.seed(2)
 print("good player")
-g = play(aim=True)
-check(g.level > 3, "clears several levels (reached %d, score %d)"
-      % (g.level, g.score))
+game = play(aim=True)
+check(game.level > 3, "clears several levels (reached %d, score %d)"
+      % (game.level, game.score))
 
 print("idle player")
-g = play(aim=False)
-check(g.state == defender.OVER, "loses all lives (score %d)" % g.score)
-check(g.ctx.settings.get("defender_best") == g.score, "best score saved")
+game = play(aim=False)
+check(game.state == defender.OVER, "loses all lives (score %d)" % game.score)
+check(game.ctx.settings.get("defender_best") == game.score, "best score saved")
 
 print("late swing")
-g = defender.DefenderApp(Ctx())
-g.on_event(CLICK, 0)
-g.on_event(CLICK, 0)
-g.pad = 130.0                       # 40 degrees away from the ball
-g.bx, g.by, g.vx, g.vy = 0.0, 45.0, 0.0, -120.0
+game = defender.DefenderApp(Ctx())
+game.on_event(CLICK, 0)
+game.on_event(CLICK, 0)
+game.paddle_angle = 130.0               # 40 degrees away from the ball
+game.ball_x, game.ball_y = 0.0, 45.0
+game.ball_vel_x, game.ball_vel_y = 0.0, -120.0
 bounced = False
-for f in range(30):
-    if f == 3:
-        g.on_event(ROTATE, -3)      # swing onto the ball (130 -> 82)
-    g.update(33)
-    if g.state != defender.PLAY:
+for frame in range(30):
+    if frame == 3:
+        game.on_event(ROTATE, -3)      # swing onto the ball (130 -> 82)
+    game.update(33)
+    if game.state != defender.PLAY:
         break
-    if g.vy > 0:
+    if game.ball_vel_y > 0:
         bounced = True
         break
 check(bounced, "paddle swung in late still bounces the ball")
 print("lives")
-g = defender.DefenderApp(Ctx())
-g.on_event(CLICK, 0)
+game = defender.DefenderApp(Ctx())
+game.on_event(CLICK, 0)
 for lives, want in ((1, 2), (3, 3)):
-    g.lives = lives
-    g.state, g._timer = defender.CLEAR, 1
-    g.update(33)
-    check(g.lives == want and g.state == defender.SERVE,
+    game.lives = lives
+    game.state, game._state_timer = defender.CLEAR, 1
+    game.update(33)
+    check(game.lives == want and game.state == defender.SERVE,
           "level cleared with %d lives: %d lives next level" % (lives, want))
 print("DEFENDER OK")

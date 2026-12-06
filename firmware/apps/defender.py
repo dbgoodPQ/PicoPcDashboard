@@ -21,7 +21,7 @@ import time
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
-from core.ui import D2R as _D2R, ang_diff as _diff, clamp as _clamp
+from core.ui import D2R, ang_diff, clamp
 
 CX = ui.CX
 CY = ui.CY
@@ -29,7 +29,7 @@ CY = ui.CY
 CORE_R = 14
 PAD_R_OUT = 34
 PAD_THICK = 6
-PAD_HW = 25                   # paddle half width, degrees
+PADDLE_HALF_DEG = 25                   # paddle half width, degrees
 PAD_STEP = 16                 # degrees per knob click
 BALL_R = 3
 R_PAD_HIT = PAD_R_OUT + BALL_R
@@ -52,10 +52,11 @@ POINTS_PER_HIT = 10
 LAUNCH_SPREAD = 6             # random launch deviation, degrees
 
 COLOR = ui.ORANGE
-PAD_C = ui.CYAN
-WALL_C = ui.rgb(60, 60, 60)
-TOUGH_C = ui.rgb(255, 80, 200)
-RING_TINT = (ui.rgb(60, 140, 255), ui.rgb(40, 200, 170), ui.rgb(140, 110, 255))
+PADDLE_COLOR = ui.CYAN
+WALL_COLOR = ui.rgb(60, 60, 60)
+TOUGH_COLOR = ui.rgb(255, 80, 200)
+RING_COLORS = (ui.rgb(60, 140, 255), ui.rgb(40, 200, 170),
+               ui.rgb(140, 110, 255))
 
 READY, SERVE, PLAY, PAUSED, LOST, CLEAR, OVER = range(7)
 LOST_MS = 900
@@ -75,23 +76,23 @@ def _overlap(a, b):
 
 def _pattern(level):
     """Blocks for a level: list (per ring) of bytearrays, 0 / 1 / 2 hits."""
-    p = (level - 1) % 5
+    pattern = (level - 1) % 5
     rows = []
-    for ri, (_, _, n) in enumerate(RINGS):
-        b = bytearray(n)
-        for s in range(n):
-            if p == 0:
-                v = 1 if ri == 1 else 0
-            elif p == 1:
-                v = 1 if ri < 2 else 0
-            elif p == 2:
-                v = 0 if s % 3 == 0 else 1
-            elif p == 3:
-                v = 2 if ri == 2 else 1
+    for ring, (_, _, count) in enumerate(RINGS):
+        row = bytearray(count)
+        for seg in range(count):
+            if pattern == 0:
+                hits = 1 if ring == 1 else 0
+            elif pattern == 1:
+                hits = 1 if ring < 2 else 0
+            elif pattern == 2:
+                hits = 0 if seg % 3 == 0 else 1
+            elif pattern == 3:
+                hits = 2 if ring == 2 else 1
             else:
-                v = 2 if (s + ri) % 2 == 0 else 1
-            b[s] = v
-        rows.append(b)
+                hits = 2 if (seg + ring) % 2 == 0 else 1
+            row[seg] = hits
+        rows.append(row)
     return rows
 
 
@@ -104,23 +105,23 @@ class DefenderApp(App):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self._full = True
+        self._needs_full_redraw = True
         self.state = READY
         self.score = 0
         self.lives = LIVES
         self.level = 1
-        self.pad = 90.0
+        self.paddle_angle = 90.0
         self.blocks = _pattern(1)
         self._reset_ball()
         self.new_best = False
-        self._prev_ball = None
-        self._prev_pad = None
+        self._prev_ball_rect = None
+        self._prev_paddle_angle = None
         self._hits = []        # (ring, seg) changed this frame
         self._hud_dirty = False
-        self._timer = 0
+        self._state_timer = 0
 
     # ---------- game state ----------
-    def _best(self):
+    def _best_score(self):
         return self.ctx.settings.get("defender_best")
 
     def _new_game(self):
@@ -137,28 +138,29 @@ class DefenderApp(App):
     def _serve(self):
         self._reset_ball()
         self.state = SERVE
-        self._full = True
+        self._needs_full_redraw = True
 
     def _reset_ball(self):
-        self.bx = self.by = 0.0
-        self.vx = self.vy = 0.0
+        self.ball_x = self.ball_y = 0.0
+        self.ball_vel_x = self.ball_vel_y = 0.0
         self._stick_ball()
 
     def _stick_ball(self):
-        r = R_PAD_HIT + 1
-        self.bx = math.cos(self.pad * _D2R) * r
-        self.by = math.sin(self.pad * _D2R) * r
+        radius = R_PAD_HIT + 1
+        self.ball_x = math.cos(self.paddle_angle * D2R) * radius
+        self.ball_y = math.sin(self.paddle_angle * D2R) * radius
 
-    def _speed(self):
-        loop, idx = divmod(self.level - 1, 5)
-        s = (SPEED_BASE + SPEED_PER_LEVEL * idx) * (SPEED_LOOP ** loop)
-        return min(SPEED_MAX, s)
+    def _ball_speed(self):
+        loop, pattern = divmod(self.level - 1, 5)
+        speed = (SPEED_BASE + SPEED_PER_LEVEL * pattern) * (SPEED_LOOP ** loop)
+        return min(SPEED_MAX, speed)
 
     def _launch(self):
-        a = (self.pad + (random.random() * 2 - 1) * LAUNCH_SPREAD) * _D2R
-        sp = self._speed()
-        self.vx = math.cos(a) * sp
-        self.vy = math.sin(a) * sp
+        spread = (random.random() * 2 - 1) * LAUNCH_SPREAD
+        angle = (self.paddle_angle + spread) * D2R
+        speed = self._ball_speed()
+        self.ball_vel_x = math.cos(angle) * speed
+        self.ball_vel_y = math.sin(angle) * speed
         self.state = PLAY
 
     # ---------- input ----------
@@ -166,41 +168,41 @@ class DefenderApp(App):
         if self.state == PLAY or self.state == SERVE:
             self._resume_state = self.state
             self.state = PAUSED
-        self._full = True
+        self._needs_full_redraw = True
 
     def on_event(self, evt, val):
-        st = self.state
+        state = self.state
         if evt == LONG:
             self.ctx.apps.pop()
         elif evt == ROTATE:
-            if st == SERVE or st == PLAY:
-                self.pad = (self.pad + val * PAD_STEP) % 360
-                if st == SERVE:
+            if state == SERVE or state == PLAY:
+                self.paddle_angle = (self.paddle_angle + val * PAD_STEP) % 360
+                if state == SERVE:
                     self._stick_ball()
         elif evt == CLICK:
-            if st == READY:
+            if state == READY:
                 self._new_game()
-            elif st == SERVE:
+            elif state == SERVE:
                 self._launch()
-            elif st == PLAY:
+            elif state == PLAY:
                 self._resume_state = PLAY
                 self.state = PAUSED
-                self._full = True
-            elif st == PAUSED:
+                self._needs_full_redraw = True
+            elif state == PAUSED:
                 self.state = getattr(self, "_resume_state", PLAY)
-                self._full = True
-            elif st == OVER:
+                self._needs_full_redraw = True
+            elif state == OVER:
                 self._new_game()
 
     # ---------- simulation ----------
     def update(self, dt):
         if dt > 50:
             dt = 50
-        st = self.state
-        if st == LOST or st == CLEAR:
-            self._timer -= dt
-            if self._timer <= 0:
-                if st == CLEAR:
+        state = self.state
+        if state == LOST or state == CLEAR:
+            self._state_timer -= dt
+            if self._state_timer <= 0:
+                if state == CLEAR:
                     self.level += 1
                     self.lives = min(LIVES, self.lives + 1)
                     self._start_level()
@@ -209,80 +211,82 @@ class DefenderApp(App):
                 else:
                     self._serve()
             return
-        if st != PLAY:
+        if state != PLAY:
             return
-        h = dt / 1000 / SUBSTEPS
+        step_s = dt / 1000 / SUBSTEPS
         for _ in range(SUBSTEPS):
-            if not self._step(h):
+            if not self._step(step_s):
                 return
 
-    def _step(self, h):
-        px, py = self.bx, self.by
-        self.bx += self.vx * h
-        self.by += self.vy * h
-        x, y = self.bx, self.by
-        r = math.sqrt(x * x + y * y)
-        if r < 0.001:
-            r = 0.001
-        nx, ny = x / r, y / r
-        vr = self.vx * nx + self.vy * ny          # radial speed (+ = outward)
+    def _step(self, step_s):
+        prev_x, prev_y = self.ball_x, self.ball_y
+        self.ball_x += self.ball_vel_x * step_s
+        self.ball_y += self.ball_vel_y * step_s
+        x, y = self.ball_x, self.ball_y
+        radius = math.sqrt(x * x + y * y)
+        if radius < 0.001:
+            radius = 0.001
+        norm_x, norm_y = x / radius, y / radius
+        # radial speed (+ = outward)
+        vel_radial = self.ball_vel_x * norm_x + self.ball_vel_y * norm_y
 
         # core
-        if r <= R_CORE_HIT:
+        if radius <= R_CORE_HIT:
             self._lose_life()
             return False
 
         # paddle: a solid band - any overlap while the ball moves inward
         # bounces it, so swinging the paddle onto a passing ball works too
-        if vr < 0 and R_PAD_IN_HIT <= r <= R_PAD_HIT:
-            ang = math.atan2(y, x) / _D2R
-            d = _diff(ang, self.pad)
-            if abs(d) <= PAD_HW + BALL_R / r / _D2R:
-                off = _clamp(d / PAD_HW, -1.0, 1.0)
-                out = (ang + off * BOUNCE_SPREAD) * _D2R
-                sp = math.sqrt(self.vx * self.vx + self.vy * self.vy)
-                self.vx = math.cos(out) * sp
-                self.vy = math.sin(out) * sp
-                k = (R_PAD_HIT + 0.5) / r
-                self.bx *= k
-                self.by *= k
+        if vel_radial < 0 and R_PAD_IN_HIT <= radius <= R_PAD_HIT:
+            angle = math.atan2(y, x) / D2R
+            from_centre = ang_diff(angle, self.paddle_angle)
+            if abs(from_centre) <= PADDLE_HALF_DEG + BALL_R / radius / D2R:
+                hit_pos = clamp(from_centre / PADDLE_HALF_DEG, -1.0, 1.0)
+                bounce = (angle + hit_pos * BOUNCE_SPREAD) * D2R
+                speed = math.sqrt(self.ball_vel_x * self.ball_vel_x +
+                                  self.ball_vel_y * self.ball_vel_y)
+                self.ball_vel_x = math.cos(bounce) * speed
+                self.ball_vel_y = math.sin(bounce) * speed
+                scale = (R_PAD_HIT + 0.5) / radius
+                self.ball_x *= scale
+                self.ball_y *= scale
                 return True
 
         # wall
-        if vr > 0 and r >= R_WALL_HIT:
-            self.vx -= 2 * vr * nx
-            self.vy -= 2 * vr * ny
+        if vel_radial > 0 and radius >= R_WALL_HIT:
+            self.ball_vel_x -= 2 * vel_radial * norm_x
+            self.ball_vel_y -= 2 * vel_radial * norm_y
             return True
 
         # blocks
-        ang = (math.atan2(y, x) / _D2R) % 360
-        pr = math.sqrt(px * px + py * py)
-        for ri, (r_in, r_out, n) in enumerate(RINGS):
-            lo, hi = r_in - BALL_R, r_out + BALL_R
-            if r < lo or r > hi:
+        angle = (math.atan2(y, x) / D2R) % 360
+        prev_radius = math.sqrt(prev_x * prev_x + prev_y * prev_y)
+        for ring, (r_in, r_out, count) in enumerate(RINGS):
+            band_in, band_out = r_in - BALL_R, r_out + BALL_R
+            if radius < band_in or radius > band_out:
                 continue
-            seg = int(ang * n / 360) % n
-            row = self.blocks[ri]
+            seg = int(angle * count / 360) % count
+            row = self.blocks[ring]
             if not row[seg]:
                 continue
             # hit: bounce off the inner/outer face, or off the side
-            if pr < lo or pr > hi:
-                self.vx -= 2 * vr * nx
-                self.vy -= 2 * vr * ny
+            if prev_radius < band_in or prev_radius > band_out:
+                self.ball_vel_x -= 2 * vel_radial * norm_x
+                self.ball_vel_y -= 2 * vel_radial * norm_y
             else:
-                vt_x = self.vx - vr * nx
-                vt_y = self.vy - vr * ny
-                self.vx -= 2 * vt_x
-                self.vy -= 2 * vt_y
-            self.bx, self.by = px, py
+                vel_tangent_x = self.ball_vel_x - vel_radial * norm_x
+                vel_tangent_y = self.ball_vel_y - vel_radial * norm_y
+                self.ball_vel_x -= 2 * vel_tangent_x
+                self.ball_vel_y -= 2 * vel_tangent_y
+            self.ball_x, self.ball_y = prev_x, prev_y
             row[seg] -= 1
-            self._hits.append((ri, seg))
+            self._hits.append((ring, seg))
             self.score += POINTS_PER_HIT   # tough blocks take 2 hits = 20
             self._hud_dirty = True
-            if not any(any(b) for b in self.blocks):
+            if not any(any(ring_blocks) for ring_blocks in self.blocks):
                 self.state = CLEAR
-                self._timer = CLEAR_MS
-                self._full = True
+                self._state_timer = CLEAR_MS
+                self._needs_full_redraw = True
                 return False
             return True
         return True
@@ -290,56 +294,60 @@ class DefenderApp(App):
     def _lose_life(self):
         self.lives -= 1
         self.state = LOST
-        self._timer = LOST_MS
+        self._state_timer = LOST_MS
         self._hud_dirty = True
 
     def _game_over(self):
         self.state = OVER
-        if self.score > self._best():
+        if self.score > self._best_score():
             self.new_best = True
             self.ctx.settings.set("defender_best", self.score)
             self.ctx.settings.save()
-        self._full = True
+        self._needs_full_redraw = True
 
     # ---------- drawing helpers ----------
     def _ball_rect(self):
-        x = int(CX + self.bx)
-        y = int(CY + self.by)
+        x = int(CX + self.ball_x)
+        y = int(CY + self.ball_y)
         return (x - BALL_R - 2, y - BALL_R - 2, BALL_R * 2 + 5, BALL_R * 2 + 5)
+
+    def _draw_ball(self, fb):
+        fb.ellipse(int(CX + self.ball_x), int(CY + self.ball_y), BALL_R,
+                   BALL_R, ui.WHITE, True)
 
     def _ball_visible(self):
         return self.state in (SERVE, PLAY, PAUSED)
 
-    def _pad_rect(self, a):
-        return ui.arc_bbox(CX, CY, PAD_R_OUT, PAD_THICK, a - PAD_HW,
-                           a + PAD_HW)
+    def _paddle_rect(self, angle):
+        return ui.arc_bbox(CX, CY, PAD_R_OUT, PAD_THICK,
+                           angle - PADDLE_HALF_DEG, angle + PADDLE_HALF_DEG)
 
-    def _seg_angles(self, ri, seg):
-        n = RINGS[ri][2]
-        w = 360 / n
-        return seg * w + 1, (seg + 1) * w - 1
+    def _seg_angles(self, ring, seg):
+        count = RINGS[ring][2]
+        width = 360 / count
+        return seg * width + 1, (seg + 1) * width - 1
 
-    def _draw_block(self, fb, ri, seg, color=None):
-        r_in, r_out, n = RINGS[ri]
-        a0, a1 = self._seg_angles(ri, seg)
+    def _draw_block(self, fb, ring, seg, color=None):
+        r_in, r_out, count = RINGS[ring]
+        a0, a1 = self._seg_angles(ring, seg)
         if color is None:
-            v = self.blocks[ri][seg]
-            if not v:
+            hits = self.blocks[ring][seg]
+            if not hits:
                 return
-            color = RING_TINT[ri] if v == 1 else TOUGH_C
+            color = RING_COLORS[ring] if hits == 1 else TOUGH_COLOR
         ui.arc(fb, CX, CY, r_out, r_out - r_in, a0, a1, color, 4)
 
-    def _block_rect(self, ri, seg):
-        r_in, r_out, n = RINGS[ri]
-        a0, a1 = self._seg_angles(ri, seg)
+    def _block_rect(self, ring, seg):
+        r_in, r_out, count = RINGS[ring]
+        a0, a1 = self._seg_angles(ring, seg)
         return ui.arc_bbox(CX, CY, r_out, r_out - r_in, a0, a1)
 
     def _core_color(self):
         if self.state == LOST:
             return ui.RED if (time.ticks_ms() // 150) & 1 else ui.WHITE
-        t = time.ticks_ms() / 400
-        g = int(130 + 60 * math.sin(t))
-        return ui.rgb(255, g, 20)
+        phase = time.ticks_ms() / 400
+        green = int(130 + 60 * math.sin(phase))
+        return ui.rgb(255, green, 20)
 
     def _draw_core(self, fb):
         x, y, w, h = CORE_RECT
@@ -347,8 +355,9 @@ class DefenderApp(App):
         fb.ellipse(CX, CY, CORE_R, CORE_R, self._core_color(), True)
         fb.ellipse(CX, CY, CORE_R - 6, CORE_R - 6, ui.rgb(255, 230, 160), True)
 
-    def _draw_paddle(self, fb, a, color):
-        ui.arc(fb, CX, CY, PAD_R_OUT, PAD_THICK, a - PAD_HW, a + PAD_HW, color)
+    def _draw_paddle(self, fb, angle, color):
+        ui.arc(fb, CX, CY, PAD_R_OUT, PAD_THICK, angle - PADDLE_HALF_DEG,
+               angle + PADDLE_HALF_DEG, color)
 
     def _draw_hud(self, fb):
         x, y, w, h = SCORE_RECT
@@ -357,127 +366,127 @@ class DefenderApp(App):
         x, y, w, h = LIVES_RECT
         fb.fill_rect(x, y, w, h, 0)
         for i in range(LIVES):
-            c = PAD_C if i < self.lives else ui.DARK
-            fb.ellipse(CX - 10 + i * 10, LIVES_Y, 3, 3, c, True)
+            color = PADDLE_COLOR if i < self.lives else ui.DARK
+            fb.ellipse(CX - 10 + i * 10, LIVES_Y, 3, 3, color, True)
 
-    def _repair(self, fb, rect, bx, by):
+    def _repair(self, fb, rect, ball_x, ball_y):
         """Redraw static things the erase rectangle `rect` may have hit."""
-        r = math.sqrt(bx * bx + by * by)
-        ang = (math.atan2(by, bx) / _D2R) % 360
+        radius = math.sqrt(ball_x * ball_x + ball_y * ball_y)
+        angle = (math.atan2(ball_y, ball_x) / D2R) % 360
         reach = 8
-        for ri, (r_in, r_out, n) in enumerate(RINGS):
-            if r + reach < r_in or r - reach > r_out:
+        for ring, (r_in, r_out, count) in enumerate(RINGS):
+            if radius + reach < r_in or radius - reach > r_out:
                 continue
-            span = reach / max(r, 1) / _D2R + 1
-            w = 360 / n
-            s0 = int((ang - span) // w)
-            s1 = int((ang + span) // w)
-            row = self.blocks[ri]
-            for s in range(s0, s1 + 1):
-                s %= n
-                if row[s]:
-                    self._draw_block(fb, ri, s)
-        if r + reach > WALL_R - 4:
-            span = reach / max(r, 1) / _D2R + 2
-            ui.arc(fb, CX, CY, WALL_R, 2, ang - span, ang + span, WALL_C, 2)
+            span = reach / max(radius, 1) / D2R + 1
+            width = 360 / count
+            first_seg = int((angle - span) // width)
+            last_seg = int((angle + span) // width)
+            row = self.blocks[ring]
+            for seg in range(first_seg, last_seg + 1):
+                seg %= count
+                if row[seg]:
+                    self._draw_block(fb, ring, seg)
+        if radius + reach > WALL_R - 4:
+            span = reach / max(radius, 1) / D2R + 2
+            ui.arc(fb, CX, CY, WALL_R, 2, angle - span, angle + span,
+                   WALL_COLOR, 2)
         if _overlap(rect, SCORE_RECT) or _overlap(rect, LIVES_RECT):
             self._draw_hud(fb)
 
     # ---------- drawing ----------
     def _draw_all(self, fb):
         fb.fill(0)
-        st = self.state
-        if st == READY:
+        state = self.state
+        if state == READY:
             self._draw_title(fb)
             return
-        ui.arc(fb, CX, CY, WALL_R, 2, 0, 360, WALL_C, 4)
-        for ri in range(len(RINGS)):
-            for s in range(RINGS[ri][2]):
-                self._draw_block(fb, ri, s)
+        ui.arc(fb, CX, CY, WALL_R, 2, 0, 360, WALL_COLOR, 4)
+        for ring in range(len(RINGS)):
+            for seg in range(RINGS[ring][2]):
+                self._draw_block(fb, ring, seg)
         self._draw_core(fb)
-        self._draw_paddle(fb, self.pad, PAD_C)
+        self._draw_paddle(fb, self.paddle_angle, PADDLE_COLOR)
         if self._ball_visible():
-            fb.ellipse(int(CX + self.bx), int(CY + self.by), BALL_R, BALL_R,
-                       ui.WHITE, True)
+            self._draw_ball(fb)
         self._draw_hud(fb)
         self._draw_overlay(fb)
 
-    def _band(self, fb, h):
-        fb.fill_rect(20, CY - h // 2, 200, h, 0)
+    def _draw_band(self, fb, height):
+        fb.fill_rect(20, CY - height // 2, 200, height, 0)
 
     def _draw_title(self, fb):
-        ui.arc(fb, CX, CY, WALL_R, 2, 0, 360, WALL_C, 4)
-        for ri in range(len(RINGS)):
-            n = RINGS[ri][2]
-            for s in range(0, n, 2):
-                self._draw_block(fb, ri, s, RING_TINT[ri])
-        self._band(fb, 70)
+        ui.arc(fb, CX, CY, WALL_R, 2, 0, 360, WALL_COLOR, 4)
+        for ring in range(len(RINGS)):
+            count = RINGS[ring][2]
+            for seg in range(0, count, 2):
+                self._draw_block(fb, ring, seg, RING_COLORS[ring])
+        self._draw_band(fb, 70)
         ui.text(fb, "CORE", CX, CY - 22, COLOR, 3)
         ui.text(fb, "DEFENDER", CX, CY + 2, COLOR, 2)
-        ui.text(fb, "best %d   click: start" % self._best(), CX, CY + 24,
+        ui.text(fb, "best %d   click: start" % self._best_score(), CX, CY + 24,
                 ui.GREY)
 
     def _draw_overlay(self, fb):
-        st = self.state
-        if st == PAUSED:
-            self._band(fb, 24)
+        state = self.state
+        if state == PAUSED:
+            self._draw_band(fb, 24)
             ui.text(fb, "PAUSED", CX, CY, ui.WHITE, 2)
-        elif st == CLEAR:
-            self._band(fb, 40)
+        elif state == CLEAR:
+            self._draw_band(fb, 40)
             ui.text(fb, "LEVEL %d" % self.level, CX, CY - 8, ui.GREEN, 2)
             ui.text(fb, "CLEAR!", CX, CY + 10, ui.GREEN, 2)
-        elif st == OVER:
-            self._band(fb, 60)
+        elif state == OVER:
+            self._draw_band(fb, 60)
             ui.text(fb, "GAME OVER", CX, CY - 18, ui.RED, 2)
             ui.text(fb, "score %d  level %d" % (self.score, self.level),
                     CX, CY + 2, ui.WHITE)
             if self.new_best:
                 ui.text(fb, "NEW BEST!", CX, CY + 18, ui.YELLOW)
             else:
-                ui.text(fb, "best %d   click: again" % self._best(),
+                ui.text(fb, "best %d   click: again" % self._best_score(),
                         CX, CY + 18, ui.GREY)
 
     def render(self, display):
         fb = display.fb
-        if self._full:
-            self._full = False
+        if self._needs_full_redraw:
+            self._needs_full_redraw = False
             self._hits = []
             self._hud_dirty = False
             self._draw_all(fb)
             display.show()
-            self._prev_ball = (self._ball_rect() if self._ball_visible()
-                               else None)
-            self._prev_ball_pos = (self.bx, self.by)
-            self._prev_pad = self.pad
+            self._prev_ball_rect = (self._ball_rect()
+                                    if self._ball_visible() else None)
+            self._prev_ball_pos = (self.ball_x, self.ball_y)
+            self._prev_paddle_angle = self.paddle_angle
             return
-        st = self.state
-        if st in (READY, PAUSED, CLEAR, OVER):
+        state = self.state
+        if state in (READY, PAUSED, CLEAR, OVER):
             return
 
         pushes = []
         # 1. erase the old ball
-        if self._prev_ball is not None:
-            x, y, w, h = self._prev_ball
+        if self._prev_ball_rect is not None:
+            x, y, w, h = self._prev_ball_rect
             fb.fill_rect(x, y, w, h, 0)
-            pushes.append(self._prev_ball)
+            pushes.append(self._prev_ball_rect)
         # 2. blocks hit this frame (erase, or redraw with fewer hits)
-        for ri, seg in self._hits:
-            if self.blocks[ri][seg]:
-                self._draw_block(fb, ri, seg)
+        for ring, seg in self._hits:
+            if self.blocks[ring][seg]:
+                self._draw_block(fb, ring, seg)
             else:
-                self._draw_block(fb, ri, seg, 0)
-            pushes.append(self._block_rect(ri, seg))
+                self._draw_block(fb, ring, seg, 0)
+            pushes.append(self._block_rect(ring, seg))
         self._hits = []
         # 3. paddle moved: erase the old one
-        if self.pad != self._prev_pad:
-            self._draw_paddle(fb, self._prev_pad, 0)
-            pushes.append(self._pad_rect(self._prev_pad))
-            pushes.append(self._pad_rect(self.pad))
-            self._prev_pad = self.pad
+        if self.paddle_angle != self._prev_paddle_angle:
+            self._draw_paddle(fb, self._prev_paddle_angle, 0)
+            pushes.append(self._paddle_rect(self._prev_paddle_angle))
+            pushes.append(self._paddle_rect(self.paddle_angle))
+            self._prev_paddle_angle = self.paddle_angle
         # 4. repair what the ball erase touched, then core, paddle, ball
-        if self._prev_ball is not None:
-            px, py = self._prev_ball_pos
-            self._repair(fb, self._prev_ball, px, py)
+        if self._prev_ball_rect is not None:
+            prev_x, prev_y = self._prev_ball_pos
+            self._repair(fb, self._prev_ball_rect, prev_x, prev_y)
         if self._hud_dirty:
             self._hud_dirty = False
             self._draw_hud(fb)
@@ -485,14 +494,13 @@ class DefenderApp(App):
             pushes.append(LIVES_RECT)
         self._draw_core(fb)
         pushes.append(CORE_RECT)
-        self._draw_paddle(fb, self.pad, PAD_C)
+        self._draw_paddle(fb, self.paddle_angle, PADDLE_COLOR)
         if self._ball_visible():
-            fb.ellipse(int(CX + self.bx), int(CY + self.by), BALL_R, BALL_R,
-                       ui.WHITE, True)
-            self._prev_ball = self._ball_rect()
-            self._prev_ball_pos = (self.bx, self.by)
-            pushes.append(self._prev_ball)
+            self._draw_ball(fb)
+            self._prev_ball_rect = self._ball_rect()
+            self._prev_ball_pos = (self.ball_x, self.ball_y)
+            pushes.append(self._prev_ball_rect)
         else:
-            self._prev_ball = None
-        for r in pushes:
-            display.show_rect(r[0], r[1], r[2], r[3])
+            self._prev_ball_rect = None
+        for rect in pushes:
+            display.show_rect(rect[0], rect[1], rect[2], rect[3])

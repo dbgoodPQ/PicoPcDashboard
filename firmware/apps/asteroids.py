@@ -37,7 +37,7 @@ SHIP_R = 10                   # tip distance from the centre
 SHIP_HIT = 6                  # ship radius for collisions
 SHOT_SPEED = 180.0            # px/s
 MAX_SHOTS = 4
-EDGE = 121                    # shots vanish past this radius
+SHOT_MAX_R = 121                    # shots vanish past this radius
 SPAWN_R = 128                 # rocks appear just off the screen...
 GONE_R = 136                  # ...and are gone past this, moving out
 AIM_SPREAD = 30               # px: rocks aim this close to the ship
@@ -58,10 +58,11 @@ SAFE_MS = 2000                # after a hit: the ship can't be hit
 SHOCK_R = 50                  # after a hit: rocks this close are cleared
 SUBSTEPS = 2
 
-SHIP_C = ui.CYAN
-SHOT_C = ui.YELLOW
-ROCK_C = (ui.rgb(200, 170, 130), ui.rgb(220, 150, 100), ui.rgb(240, 120, 80))
-SHOCK_C = ui.rgb(80, 160, 255)
+SHIP_COLOR = ui.CYAN
+SHOT_COLOR = ui.YELLOW
+ROCK_COLORS = (ui.rgb(200, 170, 130), ui.rgb(220, 150, 100),
+               ui.rgb(240, 120, 80))
+SHOCK_COLOR = ui.rgb(80, 160, 255)
 
 SCORE_Y = 16
 LIVES_Y = 224
@@ -80,30 +81,30 @@ def _overlap(a, b):
             a[1] < b[1] + b[3] and b[1] < a[1] + a[3])
 
 
-def _shape(r):
+def _rock_outline(radius):
     """A lumpy 8-corner outline of radius ~r (x, y pairs)."""
-    pts = array("h", [0] * 16)
-    for k in range(8):
-        a = (k * 45 + random.randint(-12, 12)) * D2R
-        d = r * (0.75 + random.random() * 0.3)
-        pts[2 * k] = int(math.cos(a) * d + 0.5)
-        pts[2 * k + 1] = int(math.sin(a) * d + 0.5)
-    return pts
+    points = array("h", [0] * 16)
+    for corner in range(8):
+        angle = (corner * 45 + random.randint(-12, 12)) * D2R
+        dist = radius * (0.75 + random.random() * 0.3)
+        points[2 * corner] = int(math.cos(angle) * dist + 0.5)
+        points[2 * corner + 1] = int(math.sin(angle) * dist + 0.5)
+    return points
 
 
 class Rock:
     """One rock: position (from the centre), velocity, size 0-2."""
 
-    def __init__(self, x, y, vx, vy, size):
-        self.x, self.y, self.vx, self.vy = x, y, vx, vy
+    def __init__(self, x, y, vel_x, vel_y, size):
+        self.x, self.y, self.vel_x, self.vel_y = x, y, vel_x, vel_y
         self.size = size
-        self.r = SIZES[size][0]
-        self.pts = _shape(self.r)
+        self.radius = SIZES[size][0]
+        self.outline = _rock_outline(self.radius)
 
     def rect(self):
-        r = self.r + 1
-        return (int(CX + self.x) - r, int(CY + self.y) - r,
-                2 * r + 2, 2 * r + 2)
+        half = self.radius + 1
+        return (int(CX + self.x) - half, int(CY + self.y) - half,
+                2 * half + 2, 2 * half + 2)
 
 
 class AsteroidsApp(App):
@@ -115,33 +116,33 @@ class AsteroidsApp(App):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self._ship = array("h", [0] * 6)
+        self._ship_poly = array("h", [0] * 6)
         self.aim = 270                # degrees: up
-        self._clear()
+        self._reset()
         self.state = READY
 
-    def _clear(self):
+    def _reset(self):
         self.score = 0
         self.lives = LIVES
         self.wave = 0
         self.rocks = []
-        self.shots = []               # [x, y, vx, vy]
+        self.shots = []               # [x, y, vel_x, vel_y]
         self.to_spawn = 0
         self.spawn_ms = 0
         self.wave_ms = 0              # banner time left (0 = none)
         self.safe_ms = 0
         self.shock_ms = 0
         self.new_best = False
-        self._prev = []               # rectangles drawn last frame
+        self._prev_rects = []               # rectangles drawn last frame
         self._hud_key = None
-        self._full = True
+        self._needs_full_redraw = True
 
     # ---------- game state ----------
-    def _best(self):
+    def _best_score(self):
         return self.ctx.settings.get("asteroid_best") or 0
 
     def _new_game(self):
-        self._clear()
+        self._reset()
         self.state = PLAY
         self._next_wave()
 
@@ -150,82 +151,83 @@ class AsteroidsApp(App):
         self.to_spawn = min(MAX_BIG, FIRST_BIG + self.wave - 1)
         self.spawn_ms = 0
         self.wave_ms = WAVE_PAUSE_MS
-        self._full = True
+        self._needs_full_redraw = True
 
-    def _speed(self):
+    def _rock_speed(self):
         return ROCK_SPEED * min(SPEED_MAX, WAVE_SPEEDUP ** (self.wave - 1))
 
     def _spawn(self):
         """A big rock from the edge, aimed close to the ship."""
-        a = random.random() * 360 * D2R
-        x, y = math.cos(a) * SPAWN_R, math.sin(a) * SPAWN_R
-        tx = (random.random() * 2 - 1) * AIM_SPREAD
-        ty = (random.random() * 2 - 1) * AIM_SPREAD
-        dx, dy = tx - x, ty - y
-        d = math.sqrt(dx * dx + dy * dy)
-        sp = self._speed()
-        self.rocks.append(Rock(x, y, dx / d * sp, dy / d * sp, 0))
+        angle = random.random() * 360 * D2R
+        x, y = math.cos(angle) * SPAWN_R, math.sin(angle) * SPAWN_R
+        target_x = (random.random() * 2 - 1) * AIM_SPREAD
+        target_y = (random.random() * 2 - 1) * AIM_SPREAD
+        dx, dy = target_x - x, target_y - y
+        dist = math.sqrt(dx * dx + dy * dy)
+        speed = self._rock_speed()
+        self.rocks.append(Rock(x, y, dx / dist * speed, dy / dist * speed, 0))
 
     def _fire(self):
         if len(self.shots) >= MAX_SHOTS:
             return
-        a = self.aim * D2R
-        c, s = math.cos(a), math.sin(a)
-        self.shots.append([c * SHIP_R, s * SHIP_R,
-                           c * SHOT_SPEED, s * SHOT_SPEED])
+        angle = self.aim * D2R
+        cos_a, sin_a = math.cos(angle), math.sin(angle)
+        self.shots.append([cos_a * SHIP_R, sin_a * SHIP_R,
+                           cos_a * SHOT_SPEED, sin_a * SHOT_SPEED])
 
-    def _hit(self, rock):
+    def _rock_hit(self, rock):
         """A shot hit `rock`: points, and it splits (or is gone)."""
         self.rocks.remove(rock)
         self.score += SIZES[rock.size][2]
         if rock.size < 2:
-            sp = math.sqrt(rock.vx ** 2 + rock.vy ** 2)
-            sp *= SIZES[rock.size + 1][1] / SIZES[rock.size][1]
-            base = math.atan2(rock.vy, rock.vx)
+            speed = math.sqrt(rock.vel_x ** 2 + rock.vel_y ** 2)
+            speed *= SIZES[rock.size + 1][1] / SIZES[rock.size][1]
+            base = math.atan2(rock.vel_y, rock.vel_x)
             for side in (-1, 1):
-                a = base + side * SPLIT_DEG * D2R
-                self.rocks.append(Rock(rock.x, rock.y, math.cos(a) * sp,
-                                       math.sin(a) * sp, rock.size + 1))
+                angle = base + side * SPLIT_DEG * D2R
+                self.rocks.append(Rock(rock.x, rock.y, math.cos(angle) * speed,
+                                       math.sin(angle) * speed, rock.size + 1))
 
     def _ship_hit(self, rock):
         self.lives -= 1
         self.safe_ms = SAFE_MS
         self.shock_ms = 300
-        self.rocks = [r for r in self.rocks
-                      if r.x * r.x + r.y * r.y > SHOCK_R * SHOCK_R]
-        self._full = True
+        self.rocks = [other for other in self.rocks
+                      if other.x * other.x + other.y * other.y >
+                      SHOCK_R * SHOCK_R]
+        self._needs_full_redraw = True
         if self.lives <= 0:
             self._game_over()
 
     def _game_over(self):
         self.state = OVER
-        if self.score > self._best():
+        if self.score > self._best_score():
             self.new_best = True
             self.ctx.settings.set("asteroid_best", self.score)
             self.ctx.settings.save()
-        self._full = True
+        self._needs_full_redraw = True
 
     # ---------- input ----------
     def enter(self):
         if self.state == PLAY:
             self.state = PAUSED
-        self._full = True
+        self._needs_full_redraw = True
 
     def on_event(self, evt, val):
-        st = self.state
+        state = self.state
         if evt == LONG:
             self.ctx.apps.pop()
         elif evt == ROTATE:
-            if st == PLAY:
+            if state == PLAY:
                 self.aim = (self.aim + val * AIM_STEP) % 360
         elif evt == CLICK:
-            if st == READY or st == OVER:
+            if state == READY or state == OVER:
                 self._new_game()
-            elif st == PLAY:
+            elif state == PLAY:
                 self._fire()
-            elif st == PAUSED:
+            elif state == PAUSED:
                 self.state = PLAY
-                self._full = True
+                self._needs_full_redraw = True
 
     # ---------- simulation ----------
     def update(self, dt):
@@ -236,7 +238,7 @@ class AsteroidsApp(App):
         if self.wave_ms > 0:
             self.wave_ms -= dt
             if self.wave_ms <= 0:
-                self._full = True         # the banner goes
+                self._needs_full_redraw = True         # the banner goes
         elif self.to_spawn:
             self.spawn_ms -= dt
             if self.spawn_ms <= 0:
@@ -248,10 +250,10 @@ class AsteroidsApp(App):
         if self.shock_ms > 0:
             self.shock_ms -= dt
             if self.shock_ms <= 0:
-                self._full = True
-        h = dt / 1000 / SUBSTEPS
+                self._needs_full_redraw = True
+        step_s = dt / 1000 / SUBSTEPS
         for _ in range(SUBSTEPS):
-            self._step(h)
+            self._step(step_s)
             if self.state != PLAY:
                 return
         if (not self.rocks and not self.to_spawn and self.wave_ms <= 0):
@@ -259,54 +261,58 @@ class AsteroidsApp(App):
                 self.lives = min(MAX_LIVES, self.lives + 1)
             self._next_wave()
 
-    def _step(self, h):
-        for s in self.shots:
-            s[0] += s[2] * h
-            s[1] += s[3] * h
-        self.shots = [s for s in self.shots
-                      if s[0] * s[0] + s[1] * s[1] < EDGE * EDGE]
-        for r in self.rocks:
-            r.x += r.vx * h
-            r.y += r.vy * h
-        self.rocks = [r for r in self.rocks
-                      if r.x * r.x + r.y * r.y < GONE_R * GONE_R or
-                      r.x * r.vx + r.y * r.vy < 0]
-        for s in self.shots[:]:
-            for r in self.rocks:
-                dx, dy = s[0] - r.x, s[1] - r.y
-                if dx * dx + dy * dy <= (r.r + 1) ** 2:
-                    self.shots.remove(s)
-                    self._hit(r)
+    def _step(self, step_s):
+        for shot in self.shots:
+            shot[0] += shot[2] * step_s
+            shot[1] += shot[3] * step_s
+        self.shots = [shot for shot in self.shots
+                      if shot[0] * shot[0] + shot[1] * shot[1] <
+                      SHOT_MAX_R * SHOT_MAX_R]
+        for rock in self.rocks:
+            rock.x += rock.vel_x * step_s
+            rock.y += rock.vel_y * step_s
+        self.rocks = [rock for rock in self.rocks
+                      if rock.x * rock.x + rock.y * rock.y < GONE_R * GONE_R or
+                      rock.x * rock.vel_x + rock.y * rock.vel_y < 0]
+        for shot in self.shots[:]:
+            for rock in self.rocks:
+                dx, dy = shot[0] - rock.x, shot[1] - rock.y
+                if dx * dx + dy * dy <= (rock.radius + 1) ** 2:
+                    self.shots.remove(shot)
+                    self._rock_hit(rock)
                     break
         if self.safe_ms <= 0:
-            for r in self.rocks:
-                d = r.r + SHIP_HIT
-                if r.x * r.x + r.y * r.y <= d * d:
-                    self._ship_hit(r)
+            for rock in self.rocks:
+                reach = rock.radius + SHIP_HIT
+                if rock.x * rock.x + rock.y * rock.y <= reach * reach:
+                    self._ship_hit(rock)
                     return
 
     # ---------- drawing ----------
     def _draw_ship(self, fb):
         if self.safe_ms > 0 and (self.safe_ms // 120) % 2:
             return                       # blinking while safe
-        a = self.aim * D2R
-        q = self._ship
-        for k, (d, da) in enumerate(((SHIP_R, 0), (8, 140), (8, -140))):
-            b = a + da * D2R
-            q[2 * k] = int(CX + math.cos(b) * d + 0.5)
-            q[2 * k + 1] = int(CY + math.sin(b) * d + 0.5)
-        fb.poly(0, 0, q, SHIP_C, True)
+        angle = self.aim * D2R
+        poly = self._ship_poly
+        corners = ((SHIP_R, 0), (8, 140), (8, -140))   # (distance, degrees)
+        for i, (dist, offset) in enumerate(corners):
+            corner_angle = angle + offset * D2R
+            poly[2 * i] = int(CX + math.cos(corner_angle) * dist + 0.5)
+            poly[2 * i + 1] = int(CY + math.sin(corner_angle) * dist + 0.5)
+        fb.poly(0, 0, poly, SHIP_COLOR, True)
 
-    def _draw_rock(self, fb, r):
-        fb.poly(int(CX + r.x), int(CY + r.y), r.pts, ROCK_C[r.size], False)
+    def _draw_rock(self, fb, rock):
+        fb.poly(int(CX + rock.x), int(CY + rock.y), rock.outline,
+                ROCK_COLORS[rock.size], False)
 
-    def _shot_rect(self, s):
-        return (int(CX + s[0]) - 2, int(CY + s[1]) - 2, 5, 5)
+    def _shot_rect(self, shot):
+        return (int(CX + shot[0]) - 2, int(CY + shot[1]) - 2, 5, 5)
 
-    def _draw_shot(self, fb, s):
-        fb.fill_rect(int(CX + s[0]) - 1, int(CY + s[1]) - 1, 3, 3, SHOT_C)
+    def _draw_shot(self, fb, shot):
+        fb.fill_rect(int(CX + shot[0]) - 1, int(CY + shot[1]) - 1, 3, 3,
+                     SHOT_COLOR)
 
-    def _hud(self):
+    def _hud_values(self):
         return (self.score, self.lives)
 
     def _draw_hud(self, fb):
@@ -315,48 +321,48 @@ class AsteroidsApp(App):
         ui.text(fb, "%d" % self.score, CX, SCORE_Y, ui.WHITE)
         x, y, w, h = LIVES_RECT
         fb.fill_rect(x, y, w, h, 0)
-        n = self.lives
-        for k in range(n):
-            lx = CX - (n - 1) * 6 + k * 12
-            fb.fill_rect(lx - 1, LIVES_Y - 4, 3, 8, SHIP_C)
-            fb.fill_rect(lx - 4, LIVES_Y + 1, 9, 3, SHIP_C)
+        lives = self.lives
+        for life in range(lives):
+            life_x = CX - (lives - 1) * 6 + life * 12
+            fb.fill_rect(life_x - 1, LIVES_Y - 4, 3, 8, SHIP_COLOR)
+            fb.fill_rect(life_x - 4, LIVES_Y + 1, 9, 3, SHIP_COLOR)
 
-    def _band(self, fb, h):
-        fb.fill_rect(20, CY - h // 2, 200, h, 0)
+    def _draw_band(self, fb, height):
+        fb.fill_rect(20, CY - height // 2, 200, height, 0)
 
     def _draw_all(self, fb):
         fb.fill(0)
-        st = self.state
-        for r in self.rocks:
-            self._draw_rock(fb, r)
-        if st == READY:
-            self._band(fb, 70)
+        state = self.state
+        for rock in self.rocks:
+            self._draw_rock(fb, rock)
+        if state == READY:
+            self._draw_band(fb, 70)
             ui.text(fb, "ASTEROID", CX, CY - 22, COLOR, 2)
             ui.text(fb, "RING", CX, CY - 2, COLOR, 2)
-            ui.text(fb, "best %d" % self._best(), CX, CY + 16, ui.GREY)
+            ui.text(fb, "best %d" % self._best_score(), CX, CY + 16, ui.GREY)
             ui.text(fb, "turn: aim  click: fire", CX, CY + 40, ui.GREY)
             ui.text(fb, "click: start", CX, CY + 54, ui.GREY)
             return
-        self._hud_key = self._hud()
+        self._hud_key = self._hud_values()
         self._draw_hud(fb)
         if self.shock_ms > 0:
-            ui.circle(fb, CX, CY, SHOCK_R, SHOCK_C, False)
-        if st == OVER:
-            self._band(fb, 60)
+            ui.circle(fb, CX, CY, SHOCK_R, SHOCK_COLOR, False)
+        if state == OVER:
+            self._draw_band(fb, 60)
             ui.text(fb, "GAME OVER", CX, CY - 18, ui.RED, 2)
             ui.text(fb, "score %d  wave %d" % (self.score, self.wave),
                     CX, CY + 2, ui.WHITE)
             if self.new_best:
                 ui.text(fb, "NEW BEST!", CX, CY + 18, ui.YELLOW)
             else:
-                ui.text(fb, "best %d   click: again" % self._best(),
+                ui.text(fb, "best %d   click: again" % self._best_score(),
                         CX, CY + 18, ui.GREY)
             return
-        for s in self.shots:
-            self._draw_shot(fb, s)
+        for shot in self.shots:
+            self._draw_shot(fb, shot)
         self._draw_ship(fb)
-        if st == PAUSED:
-            self._band(fb, 40)
+        if state == PAUSED:
+            self._draw_band(fb, 40)
             ui.text(fb, "PAUSED", CX, CY - 6, ui.WHITE, 2)
             ui.text(fb, "click: resume", CX, CY + 12, ui.GREY)
         elif self.wave_ms > 0:
@@ -365,45 +371,45 @@ class AsteroidsApp(App):
     def _draw_banner(self, fb):
         ui.text(fb, "WAVE %d" % self.wave, CX, BANNER_Y, ui.WHITE, 2)
 
-    def _now_rects(self):
-        out = [r.rect() for r in self.rocks]
-        out += [self._shot_rect(s) for s in self.shots]
-        out.append(SHIP_RECT)
-        return out
+    def _current_rects(self):
+        rects = [rock.rect() for rock in self.rocks]
+        rects += [self._shot_rect(shot) for shot in self.shots]
+        rects.append(SHIP_RECT)
+        return rects
 
     def render(self, display):
         fb = display.fb
-        if self._full:
-            self._full = False
+        if self._needs_full_redraw:
+            self._needs_full_redraw = False
             self._draw_all(fb)
             display.show()
-            self._prev = self._now_rects()
+            self._prev_rects = self._current_rects()
             return
         if self.state != PLAY:
             return
-        old = self._prev
-        for x, y, w, h in old:          # 1. erase everything that moves
+        old_rects = self._prev_rects
+        for x, y, w, h in old_rects:          # 1. erase everything that moves
             fb.fill_rect(x, y, w, h, 0)
-        key = self._hud()
-        hud = key != self._hud_key or any(
-            _overlap(r, SCORE_RECT) or _overlap(r, LIVES_RECT)
-            for r in old)
-        if hud:                         # 2. the HUD, if touched / changed
+        key = self._hud_values()
+        hud_changed = key != self._hud_key or any(
+            _overlap(rect, SCORE_RECT) or _overlap(rect, LIVES_RECT)
+            for rect in old_rects)
+        if hud_changed:                 # 2. the HUD, if touched / changed
             self._hud_key = key
             self._draw_hud(fb)
         if self.wave_ms > 0:            # (under the rocks, like the HUD)
             self._draw_banner(fb)
-        for r in self.rocks:            # 3. draw it all again
-            self._draw_rock(fb, r)
-        for s in self.shots:
-            self._draw_shot(fb, s)
+        for rock in self.rocks:            # 3. draw it all again
+            self._draw_rock(fb, rock)
+        for shot in self.shots:
+            self._draw_shot(fb, shot)
         self._draw_ship(fb)
-        new = self._now_rects()
-        for x, y, w, h in old + new:    # 4. push only those rectangles
+        new_rects = self._current_rects()
+        for x, y, w, h in old_rects + new_rects:   # 4. push only those
             display.show_rect(x, y, w, h)
-        if hud:
-            for r in (SCORE_RECT, LIVES_RECT):
-                display.show_rect(r[0], r[1], r[2], r[3])
+        if hud_changed:
+            for rect in (SCORE_RECT, LIVES_RECT):
+                display.show_rect(rect[0], rect[1], rect[2], rect[3])
         if self.wave_ms > 0:
             display.show_rect(*BANNER_RECT)
-        self._prev = new
+        self._prev_rects = new_rects
