@@ -45,11 +45,12 @@ class ClockApp(App):
                 self.ctx.clock.hint())
 
     def draw(self, fb):
-        y, mo, d, h, mi, s = self.ctx.clock.now()
-        ui.text(fb, "%02d:%02d" % (h, mi), ui.CX, TIME_Y, ui.WHITE, 5)
-        ui.text(fb, "%02d" % s, ui.CX, SEC_Y, ui.GREY, 2)
-        ui.text(fb, "%s %s %d" % (DAYS[weekday(y, mo, d)], MONTHS[mo - 1], d),
-                ui.CX, DATE_Y, ui.CYAN, 2)
+        year, month, day, hour, minute, second = self.ctx.clock.now()
+        ui.text(fb, "%02d:%02d" % (hour, minute), ui.CX, TIME_Y, ui.WHITE, 5)
+        ui.text(fb, "%02d" % second, ui.CX, SEC_Y, ui.GREY, 2)
+        date_text = "%s %s %d" % (DAYS[weekday(year, month, day)],
+                                  MONTHS[month - 1], day)
+        ui.text(fb, date_text, ui.CX, DATE_Y, ui.CYAN, 2)
         line = timer_line(self.ctx)
         if line:
             ui.text(fb, line[0], ui.CX, TIMER_Y, line[1])

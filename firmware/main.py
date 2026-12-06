@@ -60,20 +60,20 @@ def build():
     ctx.clock = Clock()     # reads the DS3231 module into the Pico's RTC
     ctx.saver = _load("core.saver", "ScreenSaver")(ctx)
 
-    pomodoro = PomodoroApp(ctx)
-    ctx.pomodoro = pomodoro.timer
-    ctx.background.append(pomodoro)
-    countdown = CountdownApp(ctx)
-    ctx.countdown = countdown.timer
-    ctx.background.append(countdown)  # alert when it reaches zero
-    stopwatch = StopwatchApp(ctx)
-    ctx.stopwatch = stopwatch.sw
+    pomodoro_app = PomodoroApp(ctx)
+    ctx.pomodoro = pomodoro_app.timer
+    ctx.background.append(pomodoro_app)
+    countdown_app = CountdownApp(ctx)
+    ctx.countdown = countdown_app.timer
+    ctx.background.append(countdown_app)  # alert when it reaches zero
+    stopwatch_app = StopwatchApp(ctx)
+    ctx.stopwatch = stopwatch_app.stopwatch
 
     # The timers run in the background, so they stay loaded.
     # Games (inside GamesApp), Tools and Settings load only when opened.
     items = [
         GamesApp(ctx),
-        TimersApp(ctx, [pomodoro, stopwatch, countdown]),
+        TimersApp(ctx, [pomodoro_app, stopwatch_app, countdown_app]),
         LazyApp(ctx, "apps.tools", "ToolsApp", "Tools", ui.PURPLE,
                 icons.wrench),
         LazyApp(ctx, "apps.settings_app", "SettingsApp", "Settings", ui.GREY,

@@ -14,13 +14,13 @@ FIELDS = ("hour", "minute", "day", "month", "year")
 YEAR_MIN, YEAR_MAX = 2024, 2099
 TIME_Y = 104
 DATE_Y = 148
-SCALE_T, SCALE_D = 4, 2
+TIME_SCALE, DATE_SCALE = 4, 2
 
 
-def _part(s, i, j, scale):
+def _part_x(text, start, end, scale):
     """Centre x of s[i:j] when s is drawn centred on CX."""
-    w = 8 * scale
-    return ui.CX - len(s) * w // 2 + (i + j) * w // 2
+    char_w = 8 * scale
+    return ui.CX - len(text) * char_w // 2 + (start + end) * char_w // 2
 
 
 class SetTimeApp(App):
@@ -31,10 +31,10 @@ class SetTimeApp(App):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        y, mo, d, h, mi, _ = ctx.clock.now()
-        if y < YEAR_MIN:               # a Pico RTC that never was set
-            y = YEAR_MIN
-        self.v = [h, mi, d, mo, y]
+        year, month, day, hour, minute, _ = ctx.clock.now()
+        if year < YEAR_MIN:            # a Pico RTC that never was set
+            year = YEAR_MIN
+        self.values = [hour, minute, day, month, year]
         self.field = 0
 
     def on_event(self, evt, val):
@@ -43,46 +43,49 @@ class SetTimeApp(App):
         elif evt == CLICK:
             self.field += 1
             if self.field == len(FIELDS):
-                h, mi, d, mo, y = self.v
-                self.ctx.clock.set((y, mo, d, h, mi, 0))
+                hour, minute, day, month, year = self.values
+                self.ctx.clock.set((year, month, day, hour, minute, 0))
                 self.ctx.apps.pop()
         elif evt == LONG:
             self.ctx.apps.pop()
 
     def _turn(self, val):
-        v, f = self.v, self.field
-        if f == 0:
-            v[0] = (v[0] + val) % 24
-        elif f == 1:
-            v[1] = (v[1] + val) % 60
-        elif f == 2:
-            v[2] = (v[2] - 1 + val) % days_in_month(v[4], v[3]) + 1
-        elif f == 3:
-            v[3] = (v[3] - 1 + val) % 12 + 1
+        values, field = self.values, self.field
+        if field == 0:
+            values[0] = (values[0] + val) % 24
+        elif field == 1:
+            values[1] = (values[1] + val) % 60
+        elif field == 2:
+            month_days = days_in_month(values[4], values[3])
+            values[2] = (values[2] - 1 + val) % month_days + 1
+        elif field == 3:
+            values[3] = (values[3] - 1 + val) % 12 + 1
         else:
-            v[4] = min(YEAR_MAX, max(YEAR_MIN, v[4] + val))
-        v[2] = min(v[2], days_in_month(v[4], v[3]))
+            values[4] = min(YEAR_MAX, max(YEAR_MIN, values[4] + val))
+        values[2] = min(values[2], days_in_month(values[4], values[3]))
 
     def frame_key(self):
-        return (tuple(self.v), self.field)
+        return (tuple(self.values), self.field)
 
-    def _draw(self, fb, s, parts, y, scale):
+    def _draw_line(self, fb, text, parts, year, scale):
         """Draw s with its (i, j, field) parts, the edited one in yellow."""
-        ui.text(fb, s, ui.CX, y, ui.WHITE, scale)
-        for i, j, f in parts:
-            if f == self.field:
-                ui.text(fb, s[i:j], _part(s, i, j, scale), y, ui.YELLOW,
-                        scale)
+        ui.text(fb, text, ui.CX, year, ui.WHITE, scale)
+        for start, end, field in parts:
+            if field == self.field:
+                ui.text(fb, text[start:end], _part_x(text, start, end, scale),
+                        year, ui.YELLOW, scale)
 
     def draw(self, fb):
-        h, mi, d, mo, y = self.v
+        hour, minute, day, month, year = self.values
         ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360, ui.DARK, 6)
         ui.text(fb, "SET TIME", ui.CX, 48, ui.GREY)
-        t = "%02d:%02d" % (h, mi)
-        self._draw(fb, t, ((0, 2, 0), (3, 5, 1)), TIME_Y, SCALE_T)
-        ds = "%d %s %d" % (d, MONTHS[mo - 1], y)
-        a = ds.index(" ")
-        self._draw(fb, ds, ((0, a, 2), (a + 1, a + 4, 3),
-                            (a + 5, a + 9, 4)), DATE_Y, SCALE_D)
+        time_text = "%02d:%02d" % (hour, minute)
+        self._draw_line(fb, time_text, ((0, 2, 0), (3, 5, 1)), TIME_Y,
+                        TIME_SCALE)
+        date_text = "%d %s %d" % (day, MONTHS[month - 1], year)
+        space = date_text.index(" ")
+        date_parts = ((0, space, 2), (space + 1, space + 4, 3),
+                      (space + 5, space + 9, 4))
+        self._draw_line(fb, date_text, date_parts, DATE_Y, DATE_SCALE)
         ui.text(fb, FIELDS[self.field], ui.CX, 182, ui.YELLOW)
         ui.text(fb, "turn + click", ui.CX, 198, ui.GREY)

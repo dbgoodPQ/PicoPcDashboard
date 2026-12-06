@@ -19,9 +19,9 @@ from core.events import CLICK                # noqa: E402
 CHI2_999 = {1: 10.83, 5: 20.52, 10: 29.59, 13: 34.53, 15: 37.70,
             17: 40.79, 19: 43.82, 20: 45.31, 35: 66.62}
 
-clk = [0]
-tools._now = lambda: clk[0]
-tools._since = lambda t: clk[0] - t
+clock_ms = [0]
+tools._now = lambda: clock_ms[0]
+tools._since = lambda start: clock_ms[0] - start
 
 
 class Ctx:
@@ -30,68 +30,70 @@ class Ctx:
 
 def run_until(app, done):
     while not done():
-        clk[0] += 20
+        clock_ms[0] += 20
         app.update(20)
 
 
 def roll(dice):
-    a = tools.DiceTool(Ctx())
-    a.count = dice
-    a.faces = [1] * dice
-    a.on_event(CLICK, 0)
-    run_until(a, lambda: a.roll_start is None)
-    return a.faces
+    app = tools.DiceTool(Ctx())
+    app.count = dice
+    app.faces = [1] * dice
+    app.on_event(CLICK, 0)
+    run_until(app, lambda: app.roll_start is None)
+    return app.faces
 
 
 def flip():
-    a = tools.CoinTool(Ctx())
-    a.on_event(CLICK, 0)
-    run_until(a, lambda: a.flip_start is None)
-    return a.result
+    app = tools.CoinTool(Ctx())
+    app.on_event(CLICK, 0)
+    run_until(app, lambda: app.flip_start is None)
+    return app.result
 
 
-def picker(n):
-    a = tools.PickTool(Ctx())
-    a.n = n
+def picker(maximum):
+    app = tools.PickTool(Ctx())
+    app.maximum = maximum
 
     def pick():
-        a.on_event(CLICK, 0)
-        run_until(a, lambda: a.step is None)
-        return a.value
+        app.on_event(CLICK, 0)
+        run_until(app, lambda: app.step is None)
+        return app.value
     return pick
 
 
 def fair(name, counts, odds=None):
     """Chi-square check of `counts` against `odds` (default: all equal)."""
-    n = sum(counts)
+    total = sum(counts)
     odds = odds or [1 / len(counts)] * len(counts)
-    chi2 = sum((c - n * p) ** 2 / (n * p) for c, p in zip(counts, odds))
+    chi2 = sum((count - total * prob) ** 2 / (total * prob)
+               for count, prob in zip(counts, odds))
     limit = CHI2_999[len(counts) - 1]
     check(chi2 < limit, "%s: %d rounds, chi-square %.1f < %.1f" % (
-        name, n, chi2, limit))
+        name, total, chi2, limit))
 
 
 def total_odds(dice):
     """Exact chance of each total dice..6*dice."""
     ways = {0: 1}
     for _ in range(dice):
-        nxt = {}
-        for t, w in ways.items():
-            for f in range(1, 7):
-                nxt[t + f] = nxt.get(t + f, 0) + w
-        ways = nxt
-    return [ways[t] / 6 ** dice for t in range(dice, 6 * dice + 1)]
+        next_ways = {}
+        for total, count in ways.items():
+            for face in range(1, 7):
+                next_ways[total + face] = (next_ways.get(total + face, 0) +
+                                           count)
+        ways = next_ways
+    return [ways[total] / 6 ** dice for total in range(dice, 6 * dice + 1)]
 
 
 def merged(counts, odds, least):
     """Join the rare totals at both ends until each is expected >= least
     times (chi-square needs that)."""
     counts, odds = list(counts), list(odds)
-    n = sum(counts)
-    while odds[0] * n < least:
+    total = sum(counts)
+    while odds[0] * total < least:
         counts[1] += counts.pop(0)
         odds[1] += odds.pop(0)
-    while odds[-1] * n < least:
+    while odds[-1] * total < least:
         counts[-2] += counts.pop()
         odds[-2] += odds.pop()
     return counts, odds
@@ -99,54 +101,56 @@ def merged(counts, odds, least):
 
 random.seed(1)
 
-c = [0] * 6
+counts = [0] * 6
 for _ in range(6000):
-    c[roll(1)[0] - 1] += 1
-fair("dice", c)
+    counts[roll(1)[0] - 1] += 1
+fair("dice", counts)
 
-c = [0, 0]
+counts = [0, 0]
 for _ in range(4000):
-    c[flip()] += 1
-fair("coin", c)
+    counts[flip()] += 1
+fair("coin", counts)
 
 pick = picker(20)
-c = [0] * 20
+counts = [0] * 20
 for _ in range(10000):
-    c[pick() - 1] += 1
-fair("pick 1-20", c)
+    counts[pick() - 1] += 1
+fair("pick 1-20", counts)
 
 pick = picker(2)
-c = [0, 0]
+counts = [0, 0]
 for _ in range(4000):
-    c[pick() - 1] += 1
-fair("pick 1-2 (%d / %d)" % tuple(c), c)
+    counts[pick() - 1] += 1
+fair("pick 1-2 (%d / %d)" % tuple(counts), counts)
 
-for n in (2, 99):
-    pick = picker(n)
+for maximum in (2, 99):
+    pick = picker(maximum)
     seen = {pick() for _ in range(3000)}
-    check(min(seen) == 1 and max(seen) == n and seen <= set(range(1, n + 1)),
-          "pick 1-%d stays in range and reaches both ends" % n)
+    check(min(seen) == 1 and max(seen) == maximum and
+          seen <= set(range(1, maximum + 1)),
+          "pick 1-%d stays in range and reaches both ends" % maximum)
 
 for dice in (2, 3, 4):
-    N = 7200
+    ROLLS = 7200
     faces = [[0] * 6 for _ in range(dice)]
     pairs = [0] * 36
     totals = [0] * (5 * dice + 1)
-    for _ in range(N):
-        r = roll(dice)
-        for i, f in enumerate(r):
-            faces[i][f - 1] += 1
-        pairs[(r[0] - 1) * 6 + r[1] - 1] += 1
-        totals[sum(r) - dice] += 1
+    for _ in range(ROLLS):
+        rolled = roll(dice)
+        for i, face in enumerate(rolled):
+            faces[i][face - 1] += 1
+        pairs[(rolled[0] - 1) * 6 + rolled[1] - 1] += 1
+        totals[sum(rolled) - dice] += 1
     for i in range(dice):
         fair("%d dice: die %d" % (dice, i + 1), faces[i])
     fair("%d dice: first two independent (36 pairs)" % dice, pairs)
     odds = total_odds(dice)
     if dice == 2:
-        check(abs(totals[5] / N - 1 / 6) < 0.015 and
-              abs(totals[0] / N - 1 / 36) < 0.008,
+        check(abs(totals[5] / ROLLS - 1 / 6) < 0.015 and
+              abs(totals[0] / ROLLS - 1 / 36) < 0.008,
               "2 dice: total 7 %.1f %% (ideal 16.7 %%), 2 %.1f %% "
-              "(ideal 2.8 %%)" % (100 * totals[5] / N, 100 * totals[0] / N))
-    c, o = merged(totals, odds, 5)
-    fair("%d dice: totals follow the exact odds" % dice, c, o)
+              "(ideal 2.8 %%)" % (100 * totals[5] / ROLLS,
+                                  100 * totals[0] / ROLLS))
+    counts, merged_odds = merged(totals, odds, 5)
+    fair("%d dice: totals follow the exact odds" % dice, counts, merged_odds)
 print("TOOLS OK")

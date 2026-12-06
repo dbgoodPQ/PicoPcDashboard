@@ -28,8 +28,8 @@ def _now():
     return time.ticks_ms()
 
 
-def _since(t):
-    return time.ticks_diff(time.ticks_ms(), t)
+def _since(start):
+    return time.ticks_diff(time.ticks_ms(), start)
 
 
 # ---------------------------------------------------------------- dice
@@ -48,9 +48,9 @@ PIPS = (
 )
 
 
-def dice_icon(fb, x, y, c, bg=0):
+def dice_icon(fb, x, y, color, bg=0):
     """Draw the dice tool icon."""
-    icons.dice(fb, x, y, c)
+    icons.dice(fb, x, y, color)
 
 
 class DiceTool(App):
@@ -82,11 +82,11 @@ class DiceTool(App):
     def update(self, dt_ms):
         if self.roll_start is None:
             return
-        el = _since(self.roll_start)
-        if el >= self._shuffle_at:
+        elapsed = _since(self.roll_start)
+        if elapsed >= self._shuffle_at:
             self.faces = [random.randint(1, 6) for _ in range(self.count)]
-            self._shuffle_at = el + DICE_SHUFFLE_MS
-        if el >= DICE_ROLL_MS:
+            self._shuffle_at = elapsed + DICE_SHUFFLE_MS
+        if elapsed >= DICE_ROLL_MS:
             self.roll_start = None
             self.rolled = True
 
@@ -96,50 +96,51 @@ class DiceTool(App):
 
     def draw(self, fb):
         rolling = self.roll_start is not None
-        n = self.count
-        if n == 1:
-            size, pos = 70, ((0, 0),)
-        elif n == 2:
-            size, pos = 58, ((-36, 0), (36, 0))
+        count = self.count
+        if count == 1:
+            size, positions = 70, ((0, 0),)
+        elif count == 2:
+            size, positions = 58, ((-36, 0), (36, 0))
         else:
             size = 48
-            pos = ((-30, -30), (30, -30), (-30, 30), (30, 30))[:n]
-            if n == 3:
-                pos = ((-30, -30), (30, -30), (0, 30))
-        oy = -8
-        for (dx, dy), f in zip(pos, self.faces):
-            self._die(fb, CX + dx, CY + oy + dy, size, f,
+            positions = ((-30, -30), (30, -30), (-30, 30), (30, 30))[:count]
+            if count == 3:
+                positions = ((-30, -30), (30, -30), (0, 30))
+        y_offset = -8
+        for (dx, dy), face in zip(positions, self.faces):
+            self._die(fb, CX + dx, CY + y_offset + dy, size, face,
                       ui.GREY if rolling else ui.WHITE)
 
-        ui.text(fb, "%d %s" % (n, "die" if n == 1 else "dice"), CX, 30,
+        ui.text(fb, "%d %s" % (count, "die" if count == 1 else "dice"), CX, 30,
                 ui.GREY)
-        if self.rolled and n > 1:
+        if self.rolled and count > 1:
             ui.text(fb, "total %d" % sum(self.faces), CX, 188, ui.YELLOW, 2)
         elif not rolling:
             ui.text(fb, "click: roll", CX, 196, ui.GREY)
 
     @staticmethod
     def _die(fb, x, y, size, face, color):
-        h = size // 2
-        fb.fill_rect(x - h, y - h, size, size, color)
-        r = max(3, size // 12)
-        off = size * 27 // 100
-        for px, py in PIPS[face]:
-            fb.ellipse(x + px * off, y + py * off, r, r, ui.BLACK, True)
+        half = size // 2
+        fb.fill_rect(x - half, y - half, size, size, color)
+        pip_r = max(3, size // 12)
+        pip_offset = size * 27 // 100
+        for pip_x, pip_y in PIPS[face]:
+            fb.ellipse(x + pip_x * pip_offset, y + pip_y * pip_offset,
+                       pip_r, pip_r, ui.BLACK, True)
 
 
 # ---------------------------------------------------------------- coin
 COIN_FLIP_MS = 1100
 COIN_R = 62
-HEADS_C = ui.YELLOW
-TAILS_C = ui.rgb(190, 190, 200)
+HEADS_COLOR = ui.YELLOW
+TAILS_COLOR = ui.rgb(190, 190, 200)
 
 
-def coin_icon(fb, x, y, c, bg=0):
+def coin_icon(fb, x, y, color, bg=0):
     """Draw the coin tool icon."""
-    fb.ellipse(x, y, 10, 10, c, False)
-    fb.ellipse(x, y, 7, 7, c, False)
-    fb.ellipse(x, y, 3, 3, c, True)
+    fb.ellipse(x, y, 10, 10, color, False)
+    fb.ellipse(x, y, 7, 7, color, False)
+    fb.ellipse(x, y, 3, 3, color, True)
 
 
 class CoinTool(App):
@@ -181,12 +182,13 @@ class CoinTool(App):
         y = CY - 10
         if self.flip_start is not None:
             # spin: width follows |cos|, slowing down towards the end
-            p = min(1.0, _since(self.flip_start) / COIN_FLIP_MS)
-            turns = 5 * (1 - (1 - p) * (1 - p))  # half-turns, ease-out
-            rx = max(2, int(COIN_R * abs(math.cos(turns * math.pi))))
+            progress = min(1.0, _since(self.flip_start) / COIN_FLIP_MS)
+            # half-turns, ease-out
+            turns = 5 * (1 - (1 - progress) * (1 - progress))
+            width_r = max(2, int(COIN_R * abs(math.cos(turns * math.pi))))
             side = int(turns + 0.5) & 1  # face flips each time the edge passes
-            fb.ellipse(CX, y, rx, COIN_R, HEADS_C if side == 0 else TAILS_C,
-                       True)
+            fb.ellipse(CX, y, width_r, COIN_R,
+                       HEADS_COLOR if side == 0 else TAILS_COLOR, True)
             return
 
         if self.result is None:
@@ -197,13 +199,13 @@ class CoinTool(App):
             return
 
         heads = self.result == 0
-        c = HEADS_C if heads else TAILS_C
-        fb.ellipse(CX, y, COIN_R, COIN_R, c, True)
+        color = HEADS_COLOR if heads else TAILS_COLOR
+        fb.ellipse(CX, y, COIN_R, COIN_R, color, True)
         fb.ellipse(CX, y, COIN_R - 6, COIN_R - 6, ui.BLACK)
         if heads:
             self._face(fb, CX, y)
         else:
-            self._star(fb, CX, y, c)
+            self._star(fb, CX, y, color)
         ui.text(fb, "H %d   T %d" % (self.heads, self.tails), CX, 196, ui.GREY)
 
     @staticmethod
@@ -215,14 +217,14 @@ class CoinTool(App):
     @staticmethod
     def _star(fb, x, y, bg):
         # outline = black star with a smaller coin-coloured star on top
-        for r_out, r_in, col in ((38, 16, ui.BLACK), (31, 11, bg)):
-            pts = array("h")
+        for r_out, r_in, color in ((38, 16, ui.BLACK), (31, 11, bg)):
+            points = array("h")
             for i in range(10):
-                r = r_out if i % 2 == 0 else r_in
-                a = (-90 + i * 36) * math.pi / 180
-                pts.append(int(r * math.cos(a)))
-                pts.append(int(r * math.sin(a)))
-            fb.poly(x, y + 3, pts, col, True)
+                radius = r_out if i % 2 == 0 else r_in
+                angle = (-90 + i * 36) * math.pi / 180
+                points.append(int(radius * math.cos(angle)))
+                points.append(int(radius * math.sin(angle)))
+            fb.poly(x, y + 3, points, color, True)
 
 
 # ---------------------------------------------------------------- pick
@@ -232,10 +234,10 @@ PICK_FIRST_MS = 35        # delay between changes grows from this ...
 PICK_LAST_MS = 260        # ... to this
 
 
-def pick_icon(fb, x, y, c, bg=0):
+def pick_icon(fb, x, y, color, bg=0):
     """Draw the pick tool icon."""
-    fb.ellipse(x, y, 10, 10, c, False)
-    ui.text(fb, "?", x, y, c)
+    fb.ellipse(x, y, 10, 10, color, False)
+    ui.text(fb, "?", x, y, color)
 
 
 class PickTool(App):
@@ -247,7 +249,7 @@ class PickTool(App):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.n = 10
+        self.maximum = 10
         self.value = None
         self.step = None      # None = not spinning
         self._next_at = 0
@@ -256,7 +258,7 @@ class PickTool(App):
         if self.step is not None:
             return  # ignore input while spinning (long press included)
         if evt == ROTATE:
-            self.n = max(2, min(99, self.n + val))
+            self.maximum = max(2, min(99, self.maximum + val))
             self.value = None
         elif evt == CLICK:
             self.step = 0
@@ -267,33 +269,34 @@ class PickTool(App):
     def update(self, dt_ms):
         if self.step is None or time.ticks_diff(_now(), self._next_at) < 0:
             return
-        new = random.randint(1, self.n)
+        new = random.randint(1, self.maximum)
         # the shuffle never shows the same number twice in a row; the last
         # step (the result) draws freely, so every result is 1 in N (with
         # N = 2 the shuffle alone would always land on the previous result)
         if self.step < PICK_STEPS - 1:
             while new == self.value:
-                new = random.randint(1, self.n)
+                new = random.randint(1, self.maximum)
         self.value = new
         self.step += 1
         if self.step >= PICK_STEPS:
             self.step = None
             return
-        f = self.step / PICK_STEPS
-        delay = int(PICK_FIRST_MS + (PICK_LAST_MS - PICK_FIRST_MS) * f * f)
+        progress = self.step / PICK_STEPS
+        delay = int(PICK_FIRST_MS +
+                    (PICK_LAST_MS - PICK_FIRST_MS) * progress * progress)
         self._next_at = time.ticks_add(_now(), delay)
 
     def frame_key(self):
-        return (self.n, self.value, self.step is None)
+        return (self.maximum, self.value, self.step is None)
 
     def draw(self, fb):
         spinning = self.step is not None
         ui.arc(fb, CX, CY, 118, 8, 0, 360, ui.DARK, 6)
         if self.value is not None:
-            a = -90 + 360 * (self.value - 1) / self.n
-            ui.arc(fb, CX, CY, 118, 8, a - 6, a + 6,
+            angle = -90 + 360 * (self.value - 1) / self.maximum
+            ui.arc(fb, CX, CY, 118, 8, angle - 6, angle + 6,
                    ui.GREY if spinning else PICK_COLOR)
-        ui.text(fb, "1 - %d" % self.n, CX, 56, PICK_COLOR, 2)
+        ui.text(fb, "1 - %d" % self.maximum, CX, 56, PICK_COLOR, 2)
         if self.value is None:
             ui.text(fb, "?", CX, CY, ui.GREY, 6)
             ui.text(fb, "turn: set max", CX, 172, ui.GREY)

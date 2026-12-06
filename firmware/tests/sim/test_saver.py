@@ -141,8 +141,8 @@ print("settings item")
 ctx, app = new_ctx(0)
 ctx.apply_settings = lambda: None
 settings_screen = settings_module.SettingsApp(ctx)
-settings_screen.sel = [key for _, key, *rest in
-                       settings_module.ITEMS].index("saver_min")
+settings_screen.selected = [key for _, key, *rest in
+                            settings_module.ITEMS].index("saver_min")
 ctx.settings.set("saver_min", 5)
 settings_screen.on_event(CLICK, 0)
 seen = []

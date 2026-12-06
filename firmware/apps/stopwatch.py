@@ -15,10 +15,10 @@ CY = ui.CY
 COLOR = ui.YELLOW
 
 IDLE, RUNNING, PAUSED = range(3)
-PAUSE_OPTS = ("RESUME", "RESET")
+PAUSE_OPTIONS = ("RESUME", "RESET")
 
-CC_Y = CY + 26          # hundredths line (partial updates every frame)
-CC_RECT = (CX - 28, CC_Y - 9, 56, 18)
+HUNDREDTHS_Y = CY + 26          # hundredths line (partial updates every frame)
+HUNDREDTHS_RECT = (CX - 28, HUNDREDTHS_Y - 9, 56, 18)
 
 
 class Stopwatch:
@@ -29,21 +29,22 @@ class Stopwatch:
 
     def reset(self):
         self.state = IDLE
-        self._acc = 0
-        self._start = 0
+        self._banked_ms = 0
+        self._started_at = 0
 
     def elapsed_ms(self):
         """Time measured so far, ms."""
         if self.state == RUNNING:
-            return self._acc + time.ticks_diff(time.ticks_ms(), self._start)
-        return self._acc
+            running_ms = time.ticks_diff(time.ticks_ms(), self._started_at)
+            return self._banked_ms + running_ms
+        return self._banked_ms
 
     def start(self):
-        self._start = time.ticks_ms()
+        self._started_at = time.ticks_ms()
         self.state = RUNNING
 
     def pause(self):
-        self._acc = self.elapsed_ms()
+        self._banked_ms = self.elapsed_ms()
         self.state = PAUSED
 
     def active(self):
@@ -63,75 +64,77 @@ class StopwatchApp(App):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.sw = Stopwatch()
-        self.opt = 0
+        self.stopwatch = Stopwatch()
+        self.option = 0
         self._last_key = None
 
     def enter(self):
         self._last_key = None  # force a full redraw
 
     def on_event(self, evt, val):
-        sw = self.sw
+        stopwatch = self.stopwatch
         if evt == LONG:
             self.ctx.apps.pop()
         elif evt == ROTATE:
-            if sw.state == PAUSED:
-                self.opt = (self.opt + val) % len(PAUSE_OPTS)
+            if stopwatch.state == PAUSED:
+                self.option = (self.option + val) % len(PAUSE_OPTIONS)
         elif evt == CLICK:
-            if sw.state == RUNNING:
-                sw.pause()
-                self.opt = 0
-            elif sw.state == PAUSED and PAUSE_OPTS[self.opt] == "RESET":
-                sw.reset()
+            if stopwatch.state == RUNNING:
+                stopwatch.pause()
+                self.option = 0
+            elif (stopwatch.state == PAUSED and
+                  PAUSE_OPTIONS[self.option] == "RESET"):
+                stopwatch.reset()
             else:
-                sw.start()
+                stopwatch.start()
 
     # ---------- drawing ----------
     def render(self, display):
-        sw = self.sw
-        ms = sw.elapsed_ms()
+        stopwatch = self.stopwatch
+        ms = stopwatch.elapsed_ms()
         secs = ms // 1000
-        key = (sw.state, self.opt, secs)
+        key = (stopwatch.state, self.option, secs)
         fb = display.fb
         if key != self._last_key:
             self._last_key = key
             fb.fill(0)
-            self._draw(fb, ms)
+            self._draw_screen(fb, ms)
             display.show()
-        elif sw.state == RUNNING and secs < 3600:
+        elif stopwatch.state == RUNNING and secs < 3600:
             # only the hundredths changed: redraw and push just that strip
-            x, y, w, h = CC_RECT
+            x, y, w, h = HUNDREDTHS_RECT
             fb.fill_rect(x, y, w, h, 0)
-            self._draw_cc(fb, ms)
+            self._draw_hundredths(fb, ms)
             display.show_rect(x, y, w, h)
 
-    def _draw_cc(self, fb, ms):
-        ui.text(fb, ".%02d" % (ms % 1000 // 10), CX, CC_Y, ui.WHITE, 2)
+    def _draw_hundredths(self, fb, ms):
+        ui.text(fb, ".%02d" % (ms % 1000 // 10), CX, HUNDREDTHS_Y, ui.WHITE, 2)
 
-    def _draw(self, fb, ms):
-        sw = self.sw
+    def _draw_screen(self, fb, ms):
+        stopwatch = self.stopwatch
         secs = ms // 1000
-        col = ui.GREY if sw.state == PAUSED else COLOR
+        color = ui.GREY if stopwatch.state == PAUSED else COLOR
 
         # ring fills once per minute
         ui.arc(fb, CX, CY, 118, 10, 0, 360, ui.DARK, 6)
-        s = secs % 60
-        if s:
-            ui.arc(fb, CX, CY, 118, 10, -90, -90 + 6 * s, col)
+        second = secs % 60
+        if second:
+            ui.arc(fb, CX, CY, 118, 10, -90, -90 + 6 * second, color)
 
         ui.text(fb, "STOPWATCH", CX, 64, COLOR, 2)
         if secs < 3600:
-            ui.text(fb, "%02d:%02d" % (secs // 60, s), CX, CY - 6, ui.WHITE, 4)
-            self._draw_cc(fb, ms)
+            ui.text(fb, "%02d:%02d" % (secs // 60, second), CX, CY - 6,
+                    ui.WHITE, 4)
+            self._draw_hundredths(fb, ms)
         else:
-            h = secs // 3600
-            ui.text(fb, "%d:%02d:%02d" % (h, secs // 60 % 60, s), CX, CY,
-                    ui.WHITE, 3)
+            hours = secs // 3600
+            ui.text(fb, "%d:%02d:%02d" % (hours, secs // 60 % 60, second),
+                    CX, CY, ui.WHITE, 3)
 
-        if sw.state == IDLE:
+        if stopwatch.state == IDLE:
             ui.text(fb, "click: start", CX, 176, ui.GREY)
-        elif sw.state == RUNNING:
+        elif stopwatch.state == RUNNING:
             ui.text(fb, "click: pause", CX, 176, ui.GREY)
         else:
-            ui.text(fb, PAUSE_OPTS[self.opt], CX, 172, ui.YELLOW, 2)
+            ui.text(fb, PAUSE_OPTIONS[self.option], CX, 172, ui.YELLOW, 2)
             ui.text(fb, "turn: choose", CX, 192, ui.GREY)

@@ -16,8 +16,8 @@ import main                                  # noqa: E402  (after the stubs)
 from core.events import ROTATE, CLICK, LONG  # noqa: E402
 from core import ui                          # noqa: E402
 
-disp = _stubs.Display()
-main.display = disp
+display = _stubs.Display()
+main.display = display
 ctx = main.build()
 apps = ctx.apps
 clock = apps.top
@@ -30,7 +30,7 @@ def frames(n=1, dt=33):
         for task in ctx.background:
             task.tick()
         apps.update(dt)
-        apps.render(disp)
+        apps.render(display)
 
 
 def ev(evt, val=0):
@@ -41,9 +41,9 @@ def ev(evt, val=0):
 def open_item(name):
     if apps.top is clock:
         ev(CLICK)                     # the clock opens the main menu
-    m = apps.top
-    names = [i.name for i in m.items]
-    m.sel = names.index(name)
+    current = apps.top
+    names = [i.name for i in current.items]
+    current.selected = names.index(name)
     ev(CLICK)
     check(apps.top.name == name, "opened " + name)
 
@@ -51,11 +51,12 @@ def open_item(name):
 print("clock")
 check(clock.name == "Clock", "boots to the clock")
 frames()
-before = disp.full
+before = display.full
 frames(10)
-check(disp.full == before, "the clock is redrawn only when the time changes")
+check(display.full == before,
+      "the clock is redrawn only when the time changes")
 frames(31)
-check(disp.full == before + 1, "...once a second")
+check(display.full == before + 1, "...once a second")
 ev(LONG)
 check(apps.top is clock, "long press on the clock does nothing")
 ev(CLICK)
@@ -66,9 +67,9 @@ ev(CLICK)
 
 print("menu")
 frames()
-before = disp.full
+before = display.full
 frames(10)
-check(disp.full == before, "idle menu is not redrawn")
+check(display.full == before, "idle menu is not redrawn")
 
 print("lazy games")
 open_item("Games")
@@ -118,7 +119,7 @@ print("tools")
 open_item("Tools")
 tools = apps.top
 for i in range(len(tools.items)):
-    tools.sel = i
+    tools.selected = i
     ev(CLICK)
     ev(CLICK)
     frames(80)
@@ -129,11 +130,11 @@ check("apps.tools" not in sys.modules, "Tools unloaded at the clock")
 print("settings: reset scores")
 ctx.settings.set("snake_best", 12)
 open_item("Settings")
-sett = apps.top
+settings_screen = apps.top
 from apps.settings_app import ITEMS          # noqa: E402
-check(all(it[1] != "pong_level" for it in ITEMS),
+check(all(item[1] != "pong_level" for item in ITEMS),
       "Pong level is chosen in the game, not in Settings")
-sett.sel = len(ITEMS) - 1
+settings_screen.selected = len(ITEMS) - 1
 frames()
 ev(CLICK)
 ev(ROTATE, 1)
@@ -185,16 +186,16 @@ check(apps.top is clock, "long press after the alert: back to the clock")
 
 print("glyph cache")
 for i in range(3000):
-    ui.text(disp.fb, "%d" % i, 120, 120, ui.WHITE, 1 + i % 6)
+    ui.text(display.fb, "%d" % i, 120, 120, ui.WHITE, 1 + i % 6)
 check(ui._glyph_bytes <= ui._GLYPH_POOL, "glyph cache stays within its pool")
 
 print("random walk")
 random.seed(1)
-for f in range(20000):
-    if f % 5 == 0:
-        r = random.random()
-        apps.on_event(*((ROTATE, random.choice((1, -1))) if r < 0.62 else
-                        (CLICK, 0) if r < 0.9 else (LONG, 0)))
+for frame in range(20000):
+    if frame % 5 == 0:
+        roll = random.random()
+        apps.on_event(*((ROTATE, random.choice((1, -1))) if roll < 0.62 else
+                        (CLICK, 0) if roll < 0.9 else (LONG, 0)))
     frames()
 check(True, "20000 random frames without an exception")
 
@@ -205,15 +206,17 @@ import os                                     # noqa: E402
 here = os.path.abspath(__file__)
 fw = os.path.dirname(os.path.dirname(os.path.dirname(here)))
 bom = []
-n = 0
+checked = 0
 for root, dirs, files in os.walk(fw):
-    dirs[:] = [d for d in dirs if d not in ("tests", "__pycache__")]
-    for f in files:
-        if f.endswith(".py"):
-            n += 1
-            with open(os.path.join(root, f), "rb") as fh:
-                if fh.read(3) == b"\xef\xbb\xbf":
-                    bom.append(os.path.relpath(os.path.join(root, f), fw))
+    dirs[:] = [dirname for dirname in dirs
+               if dirname not in ("tests", "__pycache__")]
+    for filename in files:
+        if filename.endswith(".py"):
+            checked += 1
+            with open(os.path.join(root, filename), "rb") as file:
+                if file.read(3) == b"\xef\xbb\xbf":
+                    path = os.path.join(root, filename)
+                    bom.append(os.path.relpath(path, fw))
 check(not bom, "no firmware file starts with a byte-order mark (%d checked) %s"
-      % (n, " ".join(bom)))
+      % (checked, " ".join(bom)))
 print("SMOKE OK")

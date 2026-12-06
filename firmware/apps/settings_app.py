@@ -43,7 +43,7 @@ class SettingsApp(App):
         super().__init__(ctx)
         self.items = items
         self.title = title
-        self.sel = 0
+        self.selected = 0
         self.editing = False
         self.confirm = 0   # reset item: 0 = NO, 1 = YES
 
@@ -56,22 +56,23 @@ class SettingsApp(App):
         self.ctx.settings.save()
 
     def on_event(self, evt, val):
-        label, key, kind, lo, hi, step, choices = self.items[self.sel]
-        s = self.ctx.settings
+        label, key, kind, lo, hi, step, choices = self.items[self.selected]
+        settings = self.ctx.settings
         if evt == ROTATE:
             if not self.editing:
-                self.sel = (self.sel + val) % len(self.items)
+                self.selected = (self.selected + val) % len(self.items)
             elif kind == "reset":
                 self.confirm = (self.confirm + val) % 2
             elif kind == "bool":
-                s.set(key, not s.get(key))
+                settings.set(key, not settings.get(key))
                 self.ctx.apply_settings()
             elif kind == "pick":
-                v = s.get(key)
-                i = SAVER_MIN.index(v) if v in SAVER_MIN else 0
-                s.set(key, SAVER_MIN[(i + val) % len(SAVER_MIN)])
+                value = settings.get(key)
+                index = SAVER_MIN.index(value) if value in SAVER_MIN else 0
+                settings.set(key, SAVER_MIN[(index + val) % len(SAVER_MIN)])
             else:
-                s.set(key, max(lo, min(hi, s.get(key) + val * step)))
+                value = settings.get(key) + val * step
+                settings.set(key, max(lo, min(hi, value)))
                 self.ctx.apply_settings()
         elif evt == CLICK and kind == "clock":
             from apps.settime import SetTimeApp
@@ -80,66 +81,69 @@ class SettingsApp(App):
             self.editing = not self.editing
             if kind == "reset":
                 if not self.editing and self.confirm:
-                    for k in SCORE_KEYS:
-                        s.set(k, 0)
-                    s.save()
+                    for score_key in SCORE_KEYS:
+                        settings.set(score_key, 0)
+                    settings.save()
                 self.confirm = 0
             elif not self.editing:
-                s.save()
+                settings.save()
         elif evt == LONG:
             self.ctx.apps.pop()
 
     def frame_key(self):
-        key, kind = self.items[self.sel][1:3]
+        key, kind = self.items[self.selected][1:3]
         if kind == "clock":
-            v = self.ctx.clock.now()[:5]
+            value = self.ctx.clock.now()[:5]
         else:
-            v = self.ctx.settings.get(key) if key else self._scores()
-        return (self.sel, self.editing, self.confirm, v)
+            value = self.ctx.settings.get(key) if key else self._scores()
+        return (self.selected, self.editing, self.confirm, value)
 
     def _scores(self):
-        g = self.ctx.settings.get
-        return "Snake %d  Def %d" % (g("snake_best"), g("defender_best"))
+        get = self.ctx.settings.get
+        return "Snake %d  Def %d" % (get("snake_best"), get("defender_best"))
 
     def draw(self, fb):
-        label, key, kind, lo, hi, step, choices = self.items[self.sel]
+        label, key, kind, lo, hi, step, choices = self.items[self.selected]
         accent = ui.YELLOW if self.editing else ui.WHITE
         if kind == "reset":
             self._draw_reset(fb, label, choices, accent)
-            ui.page_dots(fb, len(self.items), self.sel)
+            ui.page_dots(fb, len(self.items), self.selected)
             return
         if kind == "clock":
             self._draw_clock(fb, label)
-            ui.page_dots(fb, len(self.items), self.sel)
+            ui.page_dots(fb, len(self.items), self.selected)
             return
-        v = self.ctx.settings.get(key)
+        value = self.ctx.settings.get(key)
 
         if kind == "int":
-            pct = (v - lo) * 100 / (hi - lo)
+            pct = (value - lo) * 100 / (hi - lo)
             ui.gauge(fb, 118, 10, pct, accent if self.editing else ui.GREY)
-            vs = (choices or "%d") % v
+            value_text = (choices or "%d") % value
         else:
             ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360,
                    accent if self.editing else ui.DARK, 6)
             if kind == "pick":
-                vs = "%d min" % v if v else "Never"
+                value_text = "%d min" % value if value else "Never"
             else:
-                vs = choices[int(v)]
+                value_text = choices[int(value)]
 
         ui.text(fb, self.title, ui.CX, 40, ui.GREY)
         ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)
-        ui.text(fb, vs, ui.CX, ui.CY + 12, accent, 3 if len(vs) <= 5 else 2)
+        ui.text(fb, value_text, ui.CX, ui.CY + 12, accent,
+                3 if len(value_text) <= 5 else 2)
         ui.text(fb, "click: done" if self.editing else "click: edit",
                 ui.CX, ui.CY + 46, ui.GREY)
-        ui.page_dots(fb, len(self.items), self.sel)
+        ui.page_dots(fb, len(self.items), self.selected)
 
     def _draw_clock(self, fb, label):
-        y, mo, d, h, mi, _ = self.ctx.clock.now()
+        year, month, day, hour, minute, _ = self.ctx.clock.now()
         ui.arc(fb, ui.CX, ui.CY, 118, 10, 0, 360, ui.DARK, 6)
         ui.text(fb, self.title, ui.CX, 40, ui.GREY)
         ui.text(fb, label, ui.CX, ui.CY - 24, ui.WHITE, 2)
-        ui.text(fb, "%02d:%02d" % (h, mi), ui.CX, ui.CY + 8, ui.WHITE, 2)
-        ui.text(fb, "%d-%02d-%02d" % (y, mo, d), ui.CX, ui.CY + 26, ui.GREY)
+        ui.text(fb, "%02d:%02d" % (hour, minute), ui.CX, ui.CY + 8,
+                ui.WHITE, 2)
+        ui.text(fb, "%d-%02d-%02d" % (year, month, day), ui.CX, ui.CY + 26,
+                ui.GREY)
         ui.text(fb, "click: set", ui.CX, ui.CY + 46, ui.GREY)
 
     def _draw_reset(self, fb, label, choices, accent):

@@ -131,7 +131,7 @@ from apps.settime import SetTimeApp           # noqa: E402
 clock.set((2024, 1, 31, 23, 59, 30))
 set_time = SetTimeApp(ctx)
 ctx.apps.push(set_time)
-check(set_time.v == [23, 59, 31, 1, 2024], "starts from the current time")
+check(set_time.values == [23, 59, 31, 1, 2024], "starts from the current time")
 
 
 def turn(clicks):
@@ -139,23 +139,24 @@ def turn(clicks):
 
 
 turn(1)
-check(set_time.v[0] == 0, "hour wraps 23 -> 0")
+check(set_time.values[0] == 0, "hour wraps 23 -> 0")
 set_time.on_event(CLICK, 0)
 turn(-60)
-check(set_time.v[1] == 59, "minutes wrap")
+check(set_time.values[1] == 59, "minutes wrap")
 set_time.on_event(CLICK, 0)
 turn(1)
-check(set_time.v[2] == 1, "day wraps 31 -> 1 in January")
+check(set_time.values[2] == 1, "day wraps 31 -> 1 in January")
 turn(-1)
 set_time.on_event(CLICK, 0)
 turn(1)
-check(set_time.v[3] == 2 and set_time.v[2] == 29,
+check(set_time.values[3] == 2 and set_time.values[2] == 29,
       "Feb 2024: day 31 clamped to 29")
 set_time.on_event(CLICK, 0)
 turn(1)
-check(set_time.v[4] == 2025 and set_time.v[2] == 28, "2025: Feb 29 -> 28")
+check(set_time.values[4] == 2025 and set_time.values[2] == 28,
+      "2025: Feb 29 -> 28")
 turn(-10)
-check(set_time.v[4] == 2024, "year stops at 2024")
+check(set_time.values[4] == 2024, "year stops at 2024")
 set_time.draw(_stubs.FrameBuffer())
 set_time.on_event(CLICK, 0)
 check(ctx.apps.top is face, "last click saves and closes")
@@ -172,7 +173,7 @@ print("settings: Set time item")
 from apps.settings_app import SettingsApp      # noqa: E402
 settings_screen = SettingsApp(ctx)
 ctx.apps.push(settings_screen)
-check(settings_screen.items[settings_screen.sel][0] == "Set time",
+check(settings_screen.items[settings_screen.selected][0] == "Set time",
       "first item: Set time")
 settings_screen.draw(_stubs.FrameBuffer())
 settings_screen.on_event(CLICK, 0)
