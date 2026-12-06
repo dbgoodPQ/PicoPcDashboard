@@ -18,7 +18,7 @@ rectangle touched (neighbouring blocks, wall, HUD).
 import math
 import random
 import time
-from core.app import App
+from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons, scores
 from core.ui import D2R, ang_diff, clamp
@@ -58,7 +58,7 @@ TOUGH_COLOR = ui.rgb(255, 80, 200)
 RING_COLORS = (ui.rgb(60, 140, 255), ui.rgb(40, 200, 170),
                ui.rgb(140, 110, 255))
 
-READY, SERVE, PLAY, PAUSED, LOST, CLEAR, OVER = range(7)
+READY, SERVE, PLAY, LOST, CLEAR, OVER = range(6)
 LOST_MS = 900
 CLEAR_MS = 1500
 
@@ -96,12 +96,14 @@ def _pattern(level):
     return rows
 
 
-class DefenderApp(App):
+class DefenderApp(GameApp):
     """Core Defender: keep the ball off the core with a paddle on the ring."""
 
     name = "Defender"
     color = COLOR
     icon = staticmethod(icons.defender)
+
+    LIVE_STATES = (SERVE, PLAY)
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -164,13 +166,7 @@ class DefenderApp(App):
         self.state = PLAY
 
     # ---------- input ----------
-    def enter(self):
-        if self.state == PLAY or self.state == SERVE:
-            self._resume_state = self.state
-            self.state = PAUSED
-        self._needs_full_redraw = True
-
-    def on_event(self, evt, val):
+    def on_game_event(self, evt, val):
         state = self.state
         if evt == LONG:
             self.ctx.apps.pop()
@@ -185,12 +181,7 @@ class DefenderApp(App):
             elif state == SERVE:
                 self._launch()
             elif state == PLAY:
-                self._resume_state = PLAY
-                self.state = PAUSED
-                self._needs_full_redraw = True
-            elif state == PAUSED:
-                self.state = getattr(self, "_resume_state", PLAY)
-                self._needs_full_redraw = True
+                self.pause()
             elif state == OVER:
                 self._new_game()
 
@@ -409,16 +400,13 @@ class DefenderApp(App):
         self._draw_hud(fb)
         self._draw_overlay(fb)
 
-    def _draw_band(self, fb, height):
-        fb.fill_rect(20, CY - height // 2, 200, height, 0)
-
     def _draw_title(self, fb):
         ui.arc(fb, CX, CY, WALL_R, 2, 0, 360, WALL_COLOR, 4)
         for ring in range(len(RINGS)):
             count = RINGS[ring][2]
             for seg in range(0, count, 2):
                 self._draw_block(fb, ring, seg, RING_COLORS[ring])
-        self._draw_band(fb, 70)
+        draw_band(fb, 70)
         ui.text(fb, "CORE", CX, CY - 22, COLOR, 3)
         ui.text(fb, "DEFENDER", CX, CY + 2, COLOR, 2)
         ui.text(fb, "best %d   click: start" % self._best_score(), CX, CY + 24,
@@ -427,22 +415,14 @@ class DefenderApp(App):
     def _draw_overlay(self, fb):
         state = self.state
         if state == PAUSED:
-            self._draw_band(fb, 24)
-            ui.text(fb, "PAUSED", CX, CY, ui.WHITE, 2)
+            self.draw_paused(fb)
         elif state == CLEAR:
-            self._draw_band(fb, 40)
+            draw_band(fb, 40)
             ui.text(fb, "LEVEL %d" % self.level, CX, CY - 8, ui.GREEN, 2)
             ui.text(fb, "CLEAR!", CX, CY + 10, ui.GREEN, 2)
         elif state == OVER:
-            self._draw_band(fb, 60)
-            ui.text(fb, "GAME OVER", CX, CY - 18, ui.RED, 2)
-            ui.text(fb, "score %d  level %d" % (self.score, self.level),
-                    CX, CY + 2, ui.WHITE)
-            if self.new_best:
-                ui.text(fb, "NEW BEST!", CX, CY + 18, ui.YELLOW)
-            else:
-                ui.text(fb, "best %d   click: again" % self._best_score(),
-                        CX, CY + 18, ui.GREY)
+            result = "score %d  level %d" % (self.score, self.level)
+            self.draw_game_over(fb, result, self._best_score())
 
     def render(self, display):
         fb = display.fb

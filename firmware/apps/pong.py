@@ -16,7 +16,7 @@ paddles) are pushed to the display each frame.
 import math
 import random
 from array import array
-from core.app import App
+from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
 from core.ui import D2R, ang_diff, clamp
@@ -78,17 +78,19 @@ PLAYER_DIM = ui.rgb(0, 55, 80)
 CPU_DIM = ui.rgb(85, 15, 15)
 NET_COLOR = ui.rgb(55, 55, 55)
 
-READY, PLAY, POINT, PAUSED, OVER = range(5)
+READY, PLAY, POINT, OVER = range(4)
 YOU, CPU = 0, 1
 
 
-class PongApp(App):
+class PongApp(GameApp):
     """Ring Pong against the computer."""
 
     name = "Pong"
     color = ui.GREEN
     icon = staticmethod(icons.pong)
     fps = 60        # at 30 a fast ball jumps more than its size: looks double
+
+    LIVE_STATES = (PLAY,)
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -213,12 +215,7 @@ class PongApp(App):
                                       360 - PADDLE_HALF_DEG)
 
     # ---------- input ----------
-    def enter(self):
-        if self.state == PLAY:
-            self.state = PAUSED
-        self._needs_full_redraw = True
-
-    def on_event(self, evt, val):
+    def on_game_event(self, evt, val):
         if evt == LONG:
             self.ctx.apps.pop()
         elif evt == ROTATE:
@@ -228,7 +225,7 @@ class PongApp(App):
                     self.ctx.settings.set("pong_level", level)
                     self._level_changed = True
                     self._needs_full_redraw = True
-            elif self.state != PAUSED and self.state != OVER:
+            elif self.state != OVER:
                 self.player_angle = clamp(
                     self.player_angle + val * PAD_STEP,
                     PADDLE_HALF_DEG, 180 - PADDLE_HALF_DEG)
@@ -239,11 +236,7 @@ class PongApp(App):
                     self.ctx.settings.save()
                 self._serve()
             elif self.state == PLAY:
-                self.state = PAUSED
-                self._needs_full_redraw = True
-            elif self.state == PAUSED:
-                self.state = PLAY
-                self._needs_full_redraw = True
+                self.pause()
             elif self.state == OVER:
                 self._new_game()
 
@@ -378,13 +371,10 @@ class PongApp(App):
             fb.ellipse(int(CX + self.ball_x), int(CY + self.ball_y),
                        BALL_R, BALL_R, ui.WHITE, True)
 
-    def _draw_band(self, fb, height):
-        fb.fill_rect(24, CY - height // 2, 192, height, 0)
-
     def _draw_overlay(self, fb):
         state = self.state
         if state == READY:
-            self._draw_band(fb, 40)
+            draw_band(fb, 40)
             ui.text(fb, "click to start", CX, CY - 10, ui.WHITE)
             level = self._level_index()
             name = LEVEL_NAMES[level].upper()
@@ -395,16 +385,15 @@ class PongApp(App):
             if level < 2:
                 ui.text(fb, ">", CX + arrow_gap, CY + 8, ui.GREY, 2)
         elif state == PAUSED:
-            self._draw_band(fb, 22)
-            ui.text(fb, "PAUSED", CX, CY, ui.WHITE, 2)
+            self.draw_paused(fb)
         elif state == POINT:
-            self._draw_band(fb, 22)
+            draw_band(fb, 22)
             if self.point_loser == CPU:
                 ui.text(fb, "YOU +1", CX, CY, PLAYER_COLOR, 2)
             else:
                 ui.text(fb, "CPU +1", CX, CY, CPU_COLOR, 2)
         elif state == OVER:
-            self._draw_band(fb, 40)
+            draw_band(fb, 40)
             if self.score[YOU] > self.score[CPU]:
                 ui.text(fb, "YOU WIN!", CX, CY - 7, PLAYER_COLOR, 2)
             else:

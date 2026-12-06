@@ -17,7 +17,7 @@ The wall is drawn along the real edge of the playable cells.
 """
 
 import random
-from core.app import App
+from core.game import GameApp, PAUSED
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons, scores
 
@@ -49,7 +49,7 @@ SNAKE_COLOR = ui.rgb(150, 230, 50)
 STEP_X = (1, 0, -1, 0)                 # right, down, left, up
 STEP_Y = (0, 1, 0, -1)
 
-READY, PLAY, PAUSED, OVER = range(4)
+READY, PLAY, OVER = range(3)
 
 SCORE_Y = 10
 SCORE_RECT = (CX - 24, SCORE_Y - 5, 48, 10)
@@ -95,13 +95,15 @@ def _build_arena():
     return playable
 
 
-class SnakeApp(App):
+class SnakeApp(GameApp):
     """Ring Snake: the knob turns the snake left / right."""
 
     name = "Snake"
     color = SNAKE_COLOR
     icon = staticmethod(icons.snake)
     fps = 60        # an even number of frames per move at every speed
+
+    LIVE_STATES = (PLAY,)
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -164,12 +166,7 @@ class SnakeApp(App):
         return max(STEP_MIN_MS, STEP_START_MS - self.score * STEP_FASTER_MS)
 
     # ---------- input ----------
-    def enter(self):
-        if self.state == PLAY:
-            self.state = PAUSED
-        self._needs_full_redraw = True
-
-    def on_event(self, evt, val):
+    def on_game_event(self, evt, val):
         if evt == LONG:
             self.ctx.apps.pop()
         elif evt == ROTATE:
@@ -184,11 +181,7 @@ class SnakeApp(App):
                 self._move_timer = 0
                 self._needs_full_redraw = True
             elif self.state == PLAY:
-                self.state = PAUSED
-                self._needs_full_redraw = True
-            elif self.state == PAUSED:
-                self.state = PLAY
-                self._needs_full_redraw = True
+                self.pause()
             elif self.state == OVER:
                 self._new_game()
 
@@ -308,8 +301,7 @@ class SnakeApp(App):
             ui.text(fb, "turn: steer", CX, CY + 44, ui.GREY)
             ui.text(fb, "click: start", CX, CY + 58, ui.GREY)
         elif state == PAUSED:
-            ui.text(fb, "PAUSED", CX, CY - 30, ui.WHITE, 2)
-            ui.text(fb, "click: resume", CX, CY + 30, ui.GREY)
+            self.draw_paused(fb)
         elif state == OVER:
             ui.text(fb, "GAME OVER", CX, CY - 40, ui.RED, 2)
             ui.text(fb, "score %d" % self.score, CX, CY - 12, ui.WHITE, 2)

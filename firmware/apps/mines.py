@@ -25,7 +25,7 @@ the HUD when its numbers change).
 """
 
 import random
-from core.app import App
+from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons, scores
 from core.scores import format_time
@@ -76,12 +76,14 @@ def _build_cells():
     return cells
 
 
-class MinesApp(App):
+class MinesApp(GameApp):
     """Round Mines: mark, then open; clear every safe cell."""
 
     name = NAME
     color = COLOR
     icon = staticmethod(icons.mine)
+
+    LIVE_STATES = (PLAY,)
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -211,10 +213,7 @@ class MinesApp(App):
         self._needs_full_redraw = True
 
     # ---------- input ----------
-    def enter(self):
-        self._needs_full_redraw = True
-
-    def on_event(self, evt, val):
+    def on_game_event(self, evt, val):
         state = self.state
         if evt == LONG:
             self.ctx.apps.pop()
@@ -289,16 +288,13 @@ class MinesApp(App):
         ui.text(fb, "%d" % left, LEFT_X, HUD_Y, FLAG_COLOR)
         ui.text(fb, "%d" % secs, RIGHT_X, HUD_Y, ui.GREY)
 
-    def _draw_band(self, fb, height):
-        fb.fill_rect(20, CY - height // 2, 200, height, 0)
-
     def _draw_all(self, fb):
         fb.fill(0)
         for cell in self.cells:
             self._draw_cell(fb, cell)
         state = self.state
         if state == LEVEL:
-            self._draw_band(fb, 84)
+            draw_band(fb, 84)
             ui.text(fb, "ROUND MINES", CX, CY - 32, COLOR)
             ui.text(fb, "< %s >" % LEVELS[self.level][0], CX, CY - 14,
                     LEVEL_COLORS[self.level], 2)
@@ -311,13 +307,15 @@ class MinesApp(App):
         self._hud_key = self._hud_values()
         self._draw_hud(fb, self._hud_key)
         if state == WON:
-            self._draw_band(fb, 44)
+            draw_band(fb, 44)
             ui.text(fb, "CLEARED %s" % format_time(self.elapsed_ms), CX,
                     CY - 12, ui.GREEN)
             ui.text(fb, "NEW BEST!" if self.new_best else
                     "best %s" % format_time(self._best_time()), CX, CY,
                     ui.YELLOW if self.new_best else ui.GREY)
             ui.text(fb, "click: again", CX, CY + 12, ui.GREY)
+        elif state == PAUSED:
+            self.draw_paused(fb)
         elif state == LOST:
             # (under the board: it stays readable)
             ui.text(fb, "BOOM!", CX, LOST_Y, ui.RED)

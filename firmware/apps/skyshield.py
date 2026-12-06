@@ -33,7 +33,7 @@ the rectangles that changed are pushed to the screen.
 import math
 import random
 from array import array
-from core.app import App
+from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons, scores
 
@@ -104,7 +104,7 @@ AMMO_RECT = (CX - 23, AMMO_Y - 1, 46, 7)
 BANNER_RECT = (30, CY - 30, 180, 44)
 PUSH_FULL = 30000             # px: pushing more than this = whole screen
 
-READY, PLAY, PAUSED, WAVE_END, OVER = range(5)
+READY, PLAY, WAVE_END, OVER = range(4)
 
 
 class Missile:
@@ -180,12 +180,14 @@ def _rect_around(x0, y0, x1, y1, margin=2):
             int(max(y0, y1)) - y + margin + 1)
 
 
-class SkyShieldApp(App):
+class SkyShieldApp(GameApp):
     """Sky Shield: aim along the arc, click to fire."""
 
     name = NAME
     color = COLOR
     icon = staticmethod(icons.shield)
+
+    LIVE_STATES = (PLAY, WAVE_END)
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -380,13 +382,7 @@ class SkyShieldApp(App):
         self._needs_full_redraw = True
 
     # ---------- input ----------
-    def enter(self):
-        if self.state in (PLAY, WAVE_END):
-            self._resume_state = self.state
-            self.state = PAUSED
-        self._needs_full_redraw = True
-
-    def on_event(self, evt, val):
+    def on_game_event(self, evt, val):
         state = self.state
         if evt == LONG:
             self.ctx.apps.pop()
@@ -399,9 +395,6 @@ class SkyShieldApp(App):
                 self._new_game()
             elif state == PLAY:
                 self._fire()
-            elif state == PAUSED:
-                self.state = getattr(self, "_resume_state", PLAY)
-                self._needs_full_redraw = True
 
     # ---------- simulation ----------
     def update(self, dt):
@@ -569,14 +562,11 @@ class SkyShieldApp(App):
         self._draw_ground(fb)
         self._draw_hud(fb)
 
-    def _draw_band(self, fb, height):
-        fb.fill_rect(20, CY - height // 2, 200, height, 0)
-
     def _draw_all(self, fb):
         state = self.state
         self._draw_scene(fb)
         if state == READY:
-            self._draw_band(fb, 70)
+            draw_band(fb, 70)
             ui.text(fb, "SKY", CX, CY - 22, COLOR, 2)
             ui.text(fb, "SHIELD", CX, CY - 2, COLOR, 2)
             ui.text(fb, "best %d" % self._best_score(), CX, CY + 16, ui.GREY)
@@ -584,21 +574,12 @@ class SkyShieldApp(App):
             ui.text(fb, "click: start", CX, CY + 54, ui.GREY)
             return
         if state == OVER and self.timer <= 0:
-            self._draw_band(fb, 60)
-            ui.text(fb, "GAME OVER", CX, CY - 18, ui.RED, 2)
-            ui.text(fb, "score %d  wave %d" % (self.score, self.wave),
-                    CX, CY + 2, ui.WHITE)
-            if self.new_best:
-                ui.text(fb, "NEW BEST!", CX, CY + 18, ui.YELLOW)
-            else:
-                ui.text(fb, "best %d   click: again" % self._best_score(),
-                        CX, CY + 18, ui.GREY)
+            result = "score %d  wave %d" % (self.score, self.wave)
+            self.draw_game_over(fb, result, self._best_score())
             return
         self._prev_crosshair = self._draw_crosshair(fb)
         if state == PAUSED:
-            self._draw_band(fb, 40)
-            ui.text(fb, "PAUSED", CX, CY - 6, ui.WHITE, 2)
-            ui.text(fb, "click: resume", CX, CY + 12, ui.GREY)
+            self.draw_paused(fb)
         elif state == WAVE_END:
             x, y, w, h = BANNER_RECT
             fb.fill_rect(x, y, w, h, 0)

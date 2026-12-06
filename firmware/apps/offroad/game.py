@@ -46,7 +46,7 @@ import gc
 import math
 import time
 from array import array
-from core.app import App
+from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons
 from apps.offroad import tracks
@@ -61,7 +61,7 @@ COLOR = ui.rgb(255, 120, 40)
 NAME = "Orbit OffRoad"
 
 # TITLE = the planets screen
-TITLE, DIFFICULTY, COUNT, RACE, PAUSED, FINISH, OPTS = range(7)
+TITLE, DIFFICULTY, COUNT, RACE, FINISH, OPTS = range(6)
 
 # options (OPTIONS page after the last planet): key, label, default
 OPTIONS = (
@@ -175,13 +175,15 @@ def format_time(ms):
     return "%d:%04.1f" % (secs // 60, secs % 60)
 
 
-class OffRoadApp(App):
+class OffRoadApp(GameApp):
     """Orbit OffRoad: planet and difficulty screens, the race and its results.
     """
 
     name = NAME
     color = COLOR
     icon = staticmethod(icons.truck)
+
+    LIVE_STATES = (COUNT, RACE)
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -421,21 +423,17 @@ class OffRoadApp(App):
         self._needs_full_redraw = True
 
     # ---------- input ----------
-    def enter(self):
-        if self.state in (COUNT, RACE):
-            self._resume_state = self.state
-            self.state = PAUSED
+    def on_paused_long(self):
+        self.state = TITLE              # back to the planets (quit race)
         self._needs_full_redraw = True
 
-    def on_event(self, evt, val):
+    def on_game_event(self, evt, val):
         state = self.state
         step = 1 if val > 0 else -1
         if evt == LONG:
             if state == COUNT or state == RACE:
-                self._resume_state = state      # pause, with resume / quit
-                self.state = PAUSED
-                self._needs_full_redraw = True
-            elif state == DIFFICULTY or state == PAUSED or state == OPTS:
+                self.pause()                # with resume / quit race
+            elif state == DIFFICULTY or state == OPTS:
                 self.state = TITLE          # back to the planets (quit race)
                 self._needs_full_redraw = True
             else:
@@ -490,9 +488,6 @@ class OffRoadApp(App):
                 self._needs_full_redraw = True
             elif state == RACE:
                 self.truck.jump()
-            elif state == PAUSED:
-                self.state = getattr(self, "_resume_state", RACE)
-                self._needs_full_redraw = True
 
     def _browse(self, step):
         """Planet list: the planets, then OPTIONS (it keeps the planet
@@ -892,9 +887,6 @@ class OffRoadApp(App):
             fb.fill_rect(bar_x, CY + 18, heat, 3, color)
 
     # ---------- screens ----------
-    def _draw_band(self, fb, height):
-        fb.fill_rect(20, CY - height // 2, 200, height, 0)
-
     def _draw_records(self, fb, y):
         """E / N / H with your best place on this planet at each: the
         letter (dark = locked) and the place (gold = won, - = no race)."""
@@ -927,14 +919,14 @@ class OffRoadApp(App):
         state = self.state
         name = self.track.name
         if state == TITLE and self._on_options:
-            self._draw_band(fb, 92)
+            draw_band(fb, 92)
             ui.text(fb, "ORBIT OFFROAD", CX, CY - 38, COLOR)
             ui.text(fb, "< OPTIONS >", CX, CY - 22, ui.WHITE, 2)
             ui.text(fb, "heat, landing help", CX, CY + 2, ui.GREY)
             ui.text(fb, "click: open", CX, CY + 26, ui.GREY)
             return
         if state == OPTS:
-            self._draw_band(fb, 104)
+            draw_band(fb, 104)
             ui.text(fb, "OPTIONS", CX, CY - 42, ui.WHITE, 2)
             for i in range(len(OPTIONS) + 1):
                 y = CY - 20 + i * 13
@@ -952,7 +944,7 @@ class OffRoadApp(App):
             return
         if state == TITLE:
             self._draw_truck(fb)
-            self._draw_band(fb, 92)
+            draw_band(fb, 92)
             ui.text(fb, "ORBIT OFFROAD", CX, CY - 38, COLOR)
             ui.text(fb, "< %s >" % name, CX, CY - 22, self.track.top_color, 2)
             ui.text(fb, "%d/%d" % (self.planet + 1, len(tracks.PLANETS)),
@@ -966,7 +958,7 @@ class OffRoadApp(App):
             return
         if state == DIFFICULTY:
             self._draw_truck(fb)
-            self._draw_band(fb, 84)
+            draw_band(fb, 84)
             ui.text(fb, name, CX, CY - 32, self.track.top_color, 2)
             ui.text(fb, "< %s >" % phys.DIFFICULTIES[self.difficulty][0], CX,
                     CY - 12, DIFFICULTY_COLORS[self.difficulty], 2)
@@ -988,7 +980,7 @@ class OffRoadApp(App):
             ui.text(fb, "click: start", CX, CY + 30, ui.GREY)
             return
         if state == FINISH:
-            self._draw_band(fb, 124)
+            draw_band(fb, 124)
             place = self.place
             ui.text(fb, "%s PLACE%s" % (PLACE_NAMES[place - 1],
                                         "!" if place == 1 else ""),
@@ -1018,10 +1010,7 @@ class OffRoadApp(App):
         self._draw_hud(fb, content)
         self._hud_key = content
         if state == PAUSED:
-            self._draw_band(fb, 48)
-            ui.text(fb, "PAUSED", CX, CY - 12, ui.WHITE, 2)
-            ui.text(fb, "click: resume", CX, CY + 4, ui.GREY)
-            ui.text(fb, "long: quit race", CX, CY + 16, ui.GREY)
+            self.draw_paused(fb, "long: quit race")
 
     def render(self, display):
         fb = display.fb

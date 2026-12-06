@@ -11,3 +11,14 @@ clears its places and times on "reset all". _Avoid_: high score table, best
 keys.
 
 **Record**: a game's best score or best time, as kept by the score book.
+
+**Game session**: what every game does the same way around its own play
+(`core/game.py`, the `GameApp` base class): pausing when another screen
+covers the game or the screen wakes, resuming in the state it was paused
+in, the PAUSED screen's controls (click resumes, long press leaves, turning
+does nothing) and the shared band, PAUSED and GAME OVER screens. A game
+handles its own input in `on_game_event()`. _Avoid_: game loop, game
+manager.
+
+**Live state**: a game state that pauses when the game is covered (a game's
+`LIVE_STATES`), e.g. Defender's SERVE and PLAY, OffRoad's COUNT and RACE.

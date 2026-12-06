@@ -21,7 +21,7 @@ touched or changed).
 import math
 import random
 from array import array
-from core.app import App
+from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons, scores
 
@@ -73,7 +73,7 @@ BANNER_RECT = (CX - 64, BANNER_Y - 8, 128, 16)
 SHIP_RECT = (CX - SHIP_R - 2, CY - SHIP_R - 2, SHIP_R * 2 + 5,
              SHIP_R * 2 + 5)
 
-READY, PLAY, PAUSED, OVER = range(4)
+READY, PLAY, OVER = range(3)
 
 
 def _overlap(a, b):
@@ -107,12 +107,14 @@ class Rock:
                 2 * half + 2, 2 * half + 2)
 
 
-class AsteroidsApp(App):
+class AsteroidsApp(GameApp):
     """Asteroid Ring: aim with the knob, click to fire."""
 
     name = NAME
     color = COLOR
     icon = staticmethod(icons.rock)
+
+    LIVE_STATES = (PLAY,)
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -206,12 +208,7 @@ class AsteroidsApp(App):
         self._needs_full_redraw = True
 
     # ---------- input ----------
-    def enter(self):
-        if self.state == PLAY:
-            self.state = PAUSED
-        self._needs_full_redraw = True
-
-    def on_event(self, evt, val):
+    def on_game_event(self, evt, val):
         state = self.state
         if evt == LONG:
             self.ctx.apps.pop()
@@ -223,9 +220,6 @@ class AsteroidsApp(App):
                 self._new_game()
             elif state == PLAY:
                 self._fire()
-            elif state == PAUSED:
-                self.state = PLAY
-                self._needs_full_redraw = True
 
     # ---------- simulation ----------
     def update(self, dt):
@@ -325,16 +319,13 @@ class AsteroidsApp(App):
             fb.fill_rect(life_x - 1, LIVES_Y - 4, 3, 8, SHIP_COLOR)
             fb.fill_rect(life_x - 4, LIVES_Y + 1, 9, 3, SHIP_COLOR)
 
-    def _draw_band(self, fb, height):
-        fb.fill_rect(20, CY - height // 2, 200, height, 0)
-
     def _draw_all(self, fb):
         fb.fill(0)
         state = self.state
         for rock in self.rocks:
             self._draw_rock(fb, rock)
         if state == READY:
-            self._draw_band(fb, 70)
+            draw_band(fb, 70)
             ui.text(fb, "ASTEROID", CX, CY - 22, COLOR, 2)
             ui.text(fb, "RING", CX, CY - 2, COLOR, 2)
             ui.text(fb, "best %d" % self._best_score(), CX, CY + 16, ui.GREY)
@@ -346,23 +337,14 @@ class AsteroidsApp(App):
         if self.shock_ms > 0:
             ui.circle(fb, CX, CY, SHOCK_R, SHOCK_COLOR, False)
         if state == OVER:
-            self._draw_band(fb, 60)
-            ui.text(fb, "GAME OVER", CX, CY - 18, ui.RED, 2)
-            ui.text(fb, "score %d  wave %d" % (self.score, self.wave),
-                    CX, CY + 2, ui.WHITE)
-            if self.new_best:
-                ui.text(fb, "NEW BEST!", CX, CY + 18, ui.YELLOW)
-            else:
-                ui.text(fb, "best %d   click: again" % self._best_score(),
-                        CX, CY + 18, ui.GREY)
+            result = "score %d  wave %d" % (self.score, self.wave)
+            self.draw_game_over(fb, result, self._best_score())
             return
         for shot in self.shots:
             self._draw_shot(fb, shot)
         self._draw_ship(fb)
         if state == PAUSED:
-            self._draw_band(fb, 40)
-            ui.text(fb, "PAUSED", CX, CY - 6, ui.WHITE, 2)
-            ui.text(fb, "click: resume", CX, CY + 12, ui.GREY)
+            self.draw_paused(fb)
         elif self.wave_ms > 0:
             self._draw_banner(fb)
 

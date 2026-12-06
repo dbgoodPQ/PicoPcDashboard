@@ -290,6 +290,11 @@ game.on_event(LONG, 0)
 check(Apps.popped == 1, "long press: back to the Games ring")
 game.enter()
 game.render(display)
-check(game.state == mines.PLAY, "...and the game waits there")
+check(game.state == mines.PAUSED, "...and the game waits there, paused")
+paused_ms = game.elapsed_ms
+game.update(5000)
+check(game.elapsed_ms == paused_ms, "the clock stops while paused")
+game.on_event(CLICK, 0)
+check(game.state == mines.PLAY, "click resumes")
 
 print("MINES OK")
