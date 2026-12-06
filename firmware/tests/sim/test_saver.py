@@ -13,7 +13,7 @@ from core.settings import Settings           # noqa: E402
 from core.app import App, AppManager         # noqa: E402
 from core.events import CLICK, ROTATE        # noqa: E402
 from core.saver import ScreenSaver           # noqa: E402
-import apps.settings_app as sa               # noqa: E402
+import apps.settings_app as settings_module               # noqa: E402
 
 MIN = 60000
 FRAME = 33
@@ -43,13 +43,13 @@ class Probe(App):
         self.draws += 1
 
 
-class Enc:
+class FakeEncoder:
     def __init__(self):
-        self.q = []
+        self.queue = []
 
     def poll(self):
-        out, self.q = self.q, []
-        return out
+        events, self.queue = self.queue, []
+        return events
 
 
 class Ctx:
@@ -61,7 +61,7 @@ def new_ctx(minutes):
     ctx.settings = Settings(config.DEFAULT_SETTINGS)
     ctx.settings.set("saver_min", minutes)
     ctx.display = _stubs.Display()
-    ctx.encoder = Enc()
+    ctx.encoder = FakeEncoder()
     ctx.background = []
     ctx.apps = AppManager()
     ctx.saver = ScreenSaver(ctx)
@@ -80,36 +80,37 @@ print("screen saver")
 check(config.DEFAULT_SETTINGS["saver_min"] == 0, "default: Never")
 ctx, app = new_ctx(0)
 run(ctx, 40 * MIN)
-check(not ctx.saver.off, "Never: the screen stays on (40 min idle)")
+check(not ctx.saver.screen_off, "Never: the screen stays on (40 min idle)")
 
 ctx, app = new_ctx(5)
 run(ctx, 4 * MIN)
-ctx.encoder.q = [(ROTATE, 1)]
+ctx.encoder.queue = [(ROTATE, 1)]
 run(ctx, 4 * MIN)
-check(not ctx.saver.off and app.events == [ROTATE],
+check(not ctx.saver.screen_off and app.events == [ROTATE],
       "a knob turn resets the idle time")
 run(ctx, 1 * MIN + 100)
-check(ctx.saver.off, "5 min without input: the screen goes off")
-full, u, d = ctx.display.full, app.updates, app.draws
+check(ctx.saver.screen_off, "5 min without input: the screen goes off")
+full, updates_before, draws_before = ctx.display.full, app.updates, app.draws
 run(ctx, 10 * MIN)
-check(ctx.display.full == full and app.updates == u and app.draws == d,
+check(ctx.display.full == full and app.updates == updates_before and
+      app.draws == draws_before,
       "while off: nothing is updated or drawn")
-e = app.enters
-ctx.encoder.q = [(CLICK, 0)]
+enters_before = app.enters
+ctx.encoder.queue = [(CLICK, 0)]
 run(ctx, FRAME)
-check(not ctx.saver.off and app.events == [ROTATE],
+check(not ctx.saver.screen_off and app.events == [ROTATE],
       "a click wakes it, and the app doesn't get that click")
-check(app.enters == e + 1, "...the app is told it is shown again "
+check(app.enters == enters_before + 1, "...the app is told it is shown again "
       "(games pause)")
 run(ctx, FRAME * 2)
-check(app.draws > d, "...and it is drawn again in full")
-ctx.encoder.q = [(CLICK, 0)]
+check(app.draws > draws_before, "...and it is drawn again in full")
+ctx.encoder.queue = [(CLICK, 0)]
 run(ctx, FRAME)
 check(app.events == [ROTATE, CLICK], "after that, input goes to the app")
 
 ctx, app = new_ctx(10)
 run(ctx, 10 * MIN + 100)
-check(ctx.saver.off, "10 min setting: off after 10 min")
+check(ctx.saver.screen_off, "10 min setting: off after 10 min")
 alert = Probe(ctx)
 
 
@@ -120,7 +121,7 @@ class Alert:
 
 ctx.background.append(Alert())
 run(ctx, FRAME * 2)
-check(not ctx.saver.off and ctx.apps.top is alert and alert.draws > 0,
+check(not ctx.saver.screen_off and ctx.apps.top is alert and alert.draws > 0,
       "a timer alert wakes the screen and shows itself")
 
 ctx, app = new_ctx(5)
@@ -134,22 +135,23 @@ class SameAlert:
 
 ctx.background.append(SameAlert())
 run(ctx, FRAME)
-check(not ctx.saver.off, "...also when its screen was already open")
+check(not ctx.saver.screen_off, "...also when its screen was already open")
 
 print("settings item")
 ctx, app = new_ctx(0)
 ctx.apply_settings = lambda: None
-s = sa.SettingsApp(ctx)
-s.sel = [k for _, k, *r in sa.ITEMS].index("saver_min")
+settings_screen = settings_module.SettingsApp(ctx)
+settings_screen.sel = [key for _, key, *rest in
+                       settings_module.ITEMS].index("saver_min")
 ctx.settings.set("saver_min", 5)
-s.on_event(CLICK, 0)
+settings_screen.on_event(CLICK, 0)
 seen = []
 for _ in range(5):
-    s.on_event(ROTATE, 1)
+    settings_screen.on_event(ROTATE, 1)
     seen.append(ctx.settings.get("saver_min"))
 check(seen == [10, 15, 30, 0, 5], "turning steps 5 > 10 > 15 > 30 > Never "
       "> 5 (%s)" % seen)
-s.on_event(ROTATE, -1)
+settings_screen.on_event(ROTATE, -1)
 check(ctx.settings.get("saver_min") == 0, "...and back")
-s.draw(_stubs.FrameBuffer())
+settings_screen.draw(_stubs.FrameBuffer())
 print("SAVER OK")

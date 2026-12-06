@@ -94,8 +94,8 @@ def run():
     gc.collect()
     print("pico-dash ready, free mem", gc.mem_free())
     perf = getattr(config, "DEBUG_PERF", False)
-    p_n = p_sum = p_max = 0
-    p_t = time.ticks_ms()
+    perf_frames = perf_busy_total = perf_busy_max = 0
+    perf_since = time.ticks_ms()
     last = time.ticks_ms()
     while True:
         now = time.ticks_ms()
@@ -113,15 +113,16 @@ def run():
         busy = time.ticks_diff(time.ticks_ms(), now)
         frame_ms = 1000 // (ctx.apps.top.fps or config.FPS)
         if perf:
-            p_n += 1
-            p_sum += busy
-            p_max = max(p_max, busy)
-            if time.ticks_diff(now, p_t) >= 2000:
+            perf_frames += 1
+            perf_busy_total += busy
+            perf_busy_max = max(perf_busy_max, busy)
+            if time.ticks_diff(now, perf_since) >= 2000:
                 gc.collect()
                 print("perf app=%s avg=%dms max=%dms free=%d" % (
-                    ctx.apps.top.name, p_sum // p_n, p_max, gc.mem_free()))
-                p_n = p_sum = p_max = 0
-                p_t = now
+                    ctx.apps.top.name, perf_busy_total // perf_frames,
+                    perf_busy_max, gc.mem_free()))
+                perf_frames = perf_busy_total = perf_busy_max = 0
+                perf_since = now
 
         spare = frame_ms - busy
         if spare > GC_MIN_SPARE_MS:
@@ -139,7 +140,7 @@ def step(ctx, dt):
     for task in ctx.background:
         task.tick()
     events = ctx.saver.filter(ctx.encoder.poll(), dt)
-    if ctx.saver.off:
+    if ctx.saver.screen_off:
         return
     for evt, val in events:
         ctx.apps.on_event(evt, val)
@@ -190,12 +191,12 @@ def show_error(e):
 def wait_and_restart():
     """Restart after a click on the knob, or by itself after RESTART_AFTER_MS.
     """
-    sw = machine.Pin(config.ENC_SW, machine.Pin.IN, machine.Pin.PULL_UP)
-    t0 = time.ticks_ms()
-    while sw.value() == 0:  # still held from before: wait for release
+    button = machine.Pin(config.ENC_SW, machine.Pin.IN, machine.Pin.PULL_UP)
+    started = time.ticks_ms()
+    while button.value() == 0:  # still held from before: wait for release
         time.sleep_ms(10)
-    while time.ticks_diff(time.ticks_ms(), t0) < RESTART_AFTER_MS:
-        if sw.value() == 0:
+    while time.ticks_diff(time.ticks_ms(), started) < RESTART_AFTER_MS:
+        if button.value() == 0:
             break
         time.sleep_ms(20)
     machine.reset()

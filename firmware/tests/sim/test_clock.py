@@ -20,8 +20,8 @@ I2C = _stubs.I2C
 def module(regs=None):
     """Connect a DS3231 whose registers start as `regs`."""
     mem = bytearray(256)
-    for k, v in (regs or {}).items():
-        mem[k] = v
+    for reg, value in (regs or {}).items():
+        mem[reg] = value
     I2C.devices = {ds3231.ADDR: mem}
     return mem
 
@@ -36,52 +36,55 @@ check([rtc.days_in_month(y, m) for y, m in
 
 print("driver")
 mem = module({0: 0x52, 1: 0x37, 2: 0x14, 3: 5, 4: 0x04, 5: 0x12, 6: 0x26})
-d = ds3231.DS3231(I2C())
-check(d.read() == (2026, 12, 4, 14, 37, 52), "reads BCD: %s" % (d.read(),))
+driver = ds3231.DS3231(I2C())
+check(driver.read() == (2026, 12, 4, 14, 37, 52),
+      "reads BCD: %s" % (driver.read(),))
 mem[2] = 0x40 | 0x20 | 0x02                    # 12-hour mode, 2 PM
-check(d.read()[3] == 14, "12-hour mode register read as 24 h")
+check(driver.read()[3] == 14, "12-hour mode register read as 24 h")
 mem[2] = 0x40 | 0x12                           # 12 AM
-check(d.read()[3] == 0, "12 AM = 0 h")
+check(driver.read()[3] == 0, "12 AM = 0 h")
 mem[0x0E] = 0x80                               # oscillator off on battery
 mem[0x0F] = 0x88                               # time lost + 32 kHz on
-check(d.lost(), "oscillator-stopped flag = time lost")
-d.write((2031, 7, 9, 8, 5, 0), rtc.weekday(2031, 7, 9))
+check(driver.lost(), "oscillator-stopped flag = time lost")
+driver.write((2031, 7, 9, 8, 5, 0), rtc.weekday(2031, 7, 9))
 check(bytes(mem[0:7]) == bytes((0x00, 0x05, 0x08, 3, 0x09, 0x07, 0x31)),
       "writes BCD, 24 h, weekday 1-7: %s" % bytes(mem[0:7]).hex())
-check(mem[0x0E] == 0 and mem[0x0F] == 0x08 and not d.lost(),
+check(mem[0x0E] == 0 and mem[0x0F] == 0x08 and not driver.lost(),
       "write keeps the oscillator on battery and clears only the flag")
-check(d.read() == (2031, 7, 9, 8, 5, 0), "reads back what was written")
+check(driver.read() == (2031, 7, 9, 8, 5, 0), "reads back what was written")
 
 print("rtc with a module")
 module({0: 0x00, 1: 0x30, 2: 0x09, 3: 1, 4: 0x15, 5: 0x06, 6: 0x26})
-c = rtc.Clock()
-check(c.ds is not None and c.hint() is None, "module found, time valid")
-check(c.now() == (2026, 6, 15, 9, 30, 0), "boot copies the module's time "
-      "into the Pico: %s" % (c.now(),))
+clock = rtc.Clock()
+check(clock.ds3231 is not None and clock.hint() is None,
+      "module found, time valid")
+check(clock.now() == (2026, 6, 15, 9, 30, 0), "boot copies the module's time "
+      "into the Pico: %s" % (clock.now(),))
 advance(61000)
-check(c.now() == (2026, 6, 15, 9, 31, 1), "then the Pico's RTC runs")
-c.set((2027, 1, 2, 3, 4, 5))
-check(c.now() == (2027, 1, 2, 3, 4, 5) and
-      c.ds.read() == (2027, 1, 2, 3, 4, 5), "set: Pico and module")
+check(clock.now() == (2026, 6, 15, 9, 31, 1), "then the Pico's RTC runs")
+clock.set((2027, 1, 2, 3, 4, 5))
+check(clock.now() == (2027, 1, 2, 3, 4, 5) and
+      clock.ds3231.read() == (2027, 1, 2, 3, 4, 5), "set: Pico and module")
 
 print("rtc with a module that lost the time")
 module({0x0F: 0x80, 6: 0x00, 5: 1, 4: 1})
 pico_before = rtc.Clock().rtc.datetime()
-c = rtc.Clock()
-check(c.lost and c.hint() == "set the time", "hint: set the time")
-check(c.rtc.datetime()[:3] == pico_before[:3],
+clock = rtc.Clock()
+check(clock.lost and clock.hint() == "set the time", "hint: set the time")
+check(clock.rtc.datetime()[:3] == pico_before[:3],
       "a lost time is not copied to the Pico")
-c.set((2026, 12, 4, 20, 0, 0))
-check(not c.lost and c.hint() is None, "setting it clears the hint")
+clock.set((2026, 12, 4, 20, 0, 0))
+check(not clock.lost and clock.hint() is None, "setting it clears the hint")
 
 print("rtc without a module")
 I2C.devices = {}
-c = rtc.Clock()
-check(c.ds is None and c.hint() == "no clock module", "hint: no module")
-c.set((2026, 12, 4, 21, 15, 0))
-check(c.now()[:5] == (2026, 12, 4, 21, 15), "the Pico's RTC still works")
+clock = rtc.Clock()
+check(clock.ds3231 is None and clock.hint() == "no clock module",
+      "hint: no module")
+clock.set((2026, 12, 4, 21, 15, 0))
+check(clock.now()[:5] == (2026, 12, 4, 21, 15), "the Pico's RTC still works")
 rtc.set_now(2026, 12, 4, 22, 0, 0)
-check(c.now()[3] == 22, "set_now (deploy) sets the Pico too")
+check(clock.now()[3] == 22, "set_now (deploy) sets the Pico too")
 
 
 class Ctx:
@@ -93,7 +96,7 @@ ctx.settings = Settings(config.DEFAULT_SETTINGS)
 ctx.apps = AppManager()
 ctx.pomodoro = ctx.countdown = ctx.stopwatch = None
 ctx.background = []
-ctx.clock = c
+ctx.clock = clock
 
 
 class Home:
@@ -115,64 +118,66 @@ from apps.menu import MenuApp                 # noqa: E402
 menu = MenuApp(ctx, [])
 face = ClockApp(ctx, menu)
 ctx.apps.push(face)
-k = face.frame_key()
+key = face.frame_key()
 face.draw(_stubs.FrameBuffer())
 advance(1000)
-check(face.frame_key() != k, "frame key changes every second")
+check(face.frame_key() != key, "frame key changes every second")
 face.on_event(CLICK, 0)
 check(ctx.apps.top is menu, "click opens the menu")
 ctx.apps.pop()
 
 print("set time")
 from apps.settime import SetTimeApp           # noqa: E402
-c.set((2024, 1, 31, 23, 59, 30))
-st = SetTimeApp(ctx)
-ctx.apps.push(st)
-check(st.v == [23, 59, 31, 1, 2024], "starts from the current time")
+clock.set((2024, 1, 31, 23, 59, 30))
+set_time = SetTimeApp(ctx)
+ctx.apps.push(set_time)
+check(set_time.v == [23, 59, 31, 1, 2024], "starts from the current time")
 
 
-def turn(n):
-    st.on_event(ROTATE, n)
+def turn(clicks):
+    set_time.on_event(ROTATE, clicks)
 
 
 turn(1)
-check(st.v[0] == 0, "hour wraps 23 -> 0")
-st.on_event(CLICK, 0)
+check(set_time.v[0] == 0, "hour wraps 23 -> 0")
+set_time.on_event(CLICK, 0)
 turn(-60)
-check(st.v[1] == 59, "minutes wrap")
-st.on_event(CLICK, 0)
+check(set_time.v[1] == 59, "minutes wrap")
+set_time.on_event(CLICK, 0)
 turn(1)
-check(st.v[2] == 1, "day wraps 31 -> 1 in January")
+check(set_time.v[2] == 1, "day wraps 31 -> 1 in January")
 turn(-1)
-st.on_event(CLICK, 0)
+set_time.on_event(CLICK, 0)
 turn(1)
-check(st.v[3] == 2 and st.v[2] == 29, "Feb 2024: day 31 clamped to 29")
-st.on_event(CLICK, 0)
+check(set_time.v[3] == 2 and set_time.v[2] == 29,
+      "Feb 2024: day 31 clamped to 29")
+set_time.on_event(CLICK, 0)
 turn(1)
-check(st.v[4] == 2025 and st.v[2] == 28, "2025: Feb 29 -> 28")
+check(set_time.v[4] == 2025 and set_time.v[2] == 28, "2025: Feb 29 -> 28")
 turn(-10)
-check(st.v[4] == 2024, "year stops at 2024")
-st.draw(_stubs.FrameBuffer())
-st.on_event(CLICK, 0)
+check(set_time.v[4] == 2024, "year stops at 2024")
+set_time.draw(_stubs.FrameBuffer())
+set_time.on_event(CLICK, 0)
 check(ctx.apps.top is face, "last click saves and closes")
-check(c.now()[:5] == (2024, 2, 28, 0, 59) and c.now()[5] == 0,
-      "saved, seconds at 0: %s" % (c.now(),))
+check(clock.now()[:5] == (2024, 2, 28, 0, 59) and clock.now()[5] == 0,
+      "saved, seconds at 0: %s" % (clock.now(),))
 
-st = SetTimeApp(ctx)
-ctx.apps.push(st)
+set_time = SetTimeApp(ctx)
+ctx.apps.push(set_time)
 turn(5)
-st.on_event(LONG, 0)
-check(ctx.apps.top is face and c.now()[3] == 0, "long press cancels")
+set_time.on_event(LONG, 0)
+check(ctx.apps.top is face and clock.now()[3] == 0, "long press cancels")
 
 print("settings: Set time item")
 from apps.settings_app import SettingsApp      # noqa: E402
-sett = SettingsApp(ctx)
-ctx.apps.push(sett)
-check(sett.items[sett.sel][0] == "Set time", "first item: Set time")
-sett.draw(_stubs.FrameBuffer())
-sett.on_event(CLICK, 0)
+settings_screen = SettingsApp(ctx)
+ctx.apps.push(settings_screen)
+check(settings_screen.items[settings_screen.sel][0] == "Set time",
+      "first item: Set time")
+settings_screen.draw(_stubs.FrameBuffer())
+settings_screen.on_event(CLICK, 0)
 check(ctx.apps.top.name == "Set time", "click opens Set time")
 ctx.apps.top.on_event(LONG, 0)
-check(ctx.apps.top is sett, "cancel: back to Settings")
+check(ctx.apps.top is settings_screen, "cancel: back to Settings")
 
 print("CLOCK OK")

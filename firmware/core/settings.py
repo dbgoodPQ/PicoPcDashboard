@@ -13,9 +13,9 @@ class Settings:
         try:
             with open(FILE) as f:
                 saved = json.load(f)
-            for k in self.data:
-                if k in saved:
-                    self.data[k] = saved[k]
+            for key in self.data:
+                if key in saved:
+                    self.data[key] = saved[key]
         except (OSError, ValueError):
             pass
 

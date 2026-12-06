@@ -6,13 +6,12 @@ from array import array
 
 W = H = 240
 CX = CY = 120
-_D2R = 0.017453292519943
-D2R = _D2R  # degrees -> radians
+D2R = 0.017453292519943  # degrees -> radians
 
 
-def clamp(v, lo, hi):
-    """v limited to lo..hi."""
-    return lo if v < lo else hi if v > hi else v
+def clamp(value, lo, hi):
+    """value limited to lo..hi."""
+    return lo if value < lo else hi if value > hi else value
 
 
 def ang_diff(a, b):
@@ -22,8 +21,8 @@ def ang_diff(a, b):
 
 def rgb(r, g, b):
     """RGB888 -> byte-swapped RGB565 for the GC9A01 framebuffer."""
-    c = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-    return ((c & 0xFF) << 8) | (c >> 8)
+    rgb565 = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+    return ((rgb565 & 0xFF) << 8) | (rgb565 >> 8)
 
 
 BLACK = 0
@@ -38,8 +37,8 @@ RED = rgb(255, 50, 50)
 YELLOW = rgb(255, 220, 0)
 
 # ---------- text ----------
-_gbuf = bytearray(8)
-_gfb = framebuf.FrameBuffer(_gbuf, 8, 8, framebuf.MONO_HLSB)
+_glyph_bits = bytearray(8)
+_glyph_fb = framebuf.FrameBuffer(_glyph_bits, 8, 8, framebuf.MONO_HLSB)
 
 # Scaled text is drawn glyph by glyph: each (character, scale) is rendered
 # once into a 1-bit buffer and cached, then drawn with a C-level blit using a
@@ -50,10 +49,10 @@ _gfb = framebuf.FrameBuffer(_gbuf, 8, 8, framebuf.MONO_HLSB)
 # heap is clean), so cached glyphs never scatter through the heap.
 _GLYPH_POOL = 8192      # bytes; when full the cache restarts from empty
 _pool = bytearray(_GLYPH_POOL)
-_pool_mv = memoryview(_pool)
+_pool_view = memoryview(_pool)
 _glyph_cache = {}
 _glyph_bytes = 0        # bytes of the pool in use
-_pal_cache = {}
+_palette_cache = {}
 
 
 def clear_caches():
@@ -63,13 +62,13 @@ def clear_caches():
     _glyph_bytes = 0
 
 
-def _scaled_glyphs(target, s, x0, y0, scale, color):
-    for i, ch in enumerate(s):
-        _gfb.fill(0)
-        _gfb.text(ch, 0, 0, 1)
-        bx = x0 + i * 8 * scale
+def _scaled_glyphs(target, chars, x0, y0, scale, color):
+    for i, ch in enumerate(chars):
+        _glyph_fb.fill(0)
+        _glyph_fb.text(ch, 0, 0, 1)
+        glyph_x0 = x0 + i * 8 * scale
         for gy in range(8):
-            row = _gbuf[gy]
+            row = _glyph_bits[gy]
             if not row:
                 continue
             gx = 0
@@ -78,39 +77,40 @@ def _scaled_glyphs(target, s, x0, y0, scale, color):
                     start = gx
                     while gx < 8 and row & (0x80 >> gx):
                         gx += 1
-                    target.fill_rect(bx + start * scale, y0 + gy * scale,
+                    target.fill_rect(glyph_x0 + start * scale, y0 + gy * scale,
                                      (gx - start) * scale, scale, color)
                 else:
                     gx += 1
 
 
 def _palette(color):
-    p = _pal_cache.get(color)
-    if p is None:
-        p = framebuf.FrameBuffer(bytearray(4), 2, 1, framebuf.RGB565)
-        p.pixel(0, 0, 0)
-        p.pixel(1, 0, color)
-        _pal_cache[color] = p
-    return p
+    palette = _palette_cache.get(color)
+    if palette is None:
+        palette = framebuf.FrameBuffer(bytearray(4), 2, 1, framebuf.RGB565)
+        palette.pixel(0, 0, 0)
+        palette.pixel(1, 0, color)
+        _palette_cache[color] = palette
+    return palette
 
 
 def _glyph(ch, scale):
     global _glyph_bytes
     key = ord(ch) * 16 + scale
-    m = _glyph_cache.get(key)
-    if m is None:
+    glyph = _glyph_cache.get(key)
+    if glyph is None:
         size = 8 * scale * scale          # ((8s + 7) // 8) * 8s bytes
         if _glyph_bytes + size > _GLYPH_POOL:
             _glyph_cache.clear()
             _glyph_bytes = 0
-        mv = _pool_mv[_glyph_bytes:_glyph_bytes + size]
+        buf = _pool_view[_glyph_bytes:_glyph_bytes + size]
         for i in range(size):
-            mv[i] = 0
-        m = framebuf.FrameBuffer(mv, 8 * scale, 8 * scale, framebuf.MONO_HLSB)
-        _scaled_glyphs(m, ch, 0, 0, scale, 1)
-        _glyph_cache[key] = m
+            buf[i] = 0
+        glyph = framebuf.FrameBuffer(buf, 8 * scale, 8 * scale,
+                                     framebuf.MONO_HLSB)
+        _scaled_glyphs(glyph, ch, 0, 0, scale, 1)
+        _glyph_cache[key] = glyph
         _glyph_bytes += size
-    return m
+    return glyph
 
 
 def text(fb, s, cx, cy, color, scale=1):
@@ -123,11 +123,11 @@ def text(fb, s, cx, cy, color, scale=1):
     if color == 0:  # black can't go through the transparent-key palette
         _scaled_glyphs(fb, s, x0, y0, scale, 0)
         return
-    pal = _palette(color)
+    palette = _palette(color)
     step = 8 * scale
     for ch in s:
         if ch != " ":
-            fb.blit(_glyph(ch, scale), x0, y0, 0, pal)
+            fb.blit(_glyph(ch, scale), x0, y0, 0, palette)
         x0 += step
 
 
@@ -138,7 +138,7 @@ _quad = array("h", [0] * 8)
 def polar(cx, cy, r, deg):
     """Screen point at radius r and angle deg (0 = right, clockwise) around
     (cx, cy)."""
-    a = deg * _D2R
+    a = deg * D2R
     return int(cx + r * math.cos(a) + 0.5), int(cy + r * math.sin(a) + 0.5)
 
 
@@ -149,49 +149,49 @@ def arc(fb, cx, cy, r_out, thick, a0, a1, color, step=3, grid=None):
     if a1 <= a0:
         return
     r_in = r_out - thick
-    a = a0
-    ca = math.cos(a * _D2R)
-    sa = math.sin(a * _D2R)
-    q = _quad
-    while a < a1:
+    start = a0
+    cos_start = math.cos(start * D2R)
+    sin_start = math.sin(start * D2R)
+    quad = _quad
+    while start < a1:
         if grid is None:
-            b = a + step
+            end = start + step
         else:
-            b = grid + (int((a - grid) // step) + 1) * step
-        if b > a1:
-            b = a1
-        cb = math.cos(b * _D2R)
-        sb = math.sin(b * _D2R)
-        q[0] = int(cx + r_out * ca + 0.5)
-        q[1] = int(cy + r_out * sa + 0.5)
-        q[2] = int(cx + r_out * cb + 0.5)
-        q[3] = int(cy + r_out * sb + 0.5)
-        q[4] = int(cx + r_in * cb + 0.5)
-        q[5] = int(cy + r_in * sb + 0.5)
-        q[6] = int(cx + r_in * ca + 0.5)
-        q[7] = int(cy + r_in * sa + 0.5)
-        fb.poly(0, 0, q, color, True)
-        a = b
-        ca, sa = cb, sb
+            end = grid + (int((start - grid) // step) + 1) * step
+        if end > a1:
+            end = a1
+        cos_end = math.cos(end * D2R)
+        sin_end = math.sin(end * D2R)
+        quad[0] = int(cx + r_out * cos_start + 0.5)
+        quad[1] = int(cy + r_out * sin_start + 0.5)
+        quad[2] = int(cx + r_out * cos_end + 0.5)
+        quad[3] = int(cy + r_out * sin_end + 0.5)
+        quad[4] = int(cx + r_in * cos_end + 0.5)
+        quad[5] = int(cy + r_in * sin_end + 0.5)
+        quad[6] = int(cx + r_in * cos_start + 0.5)
+        quad[7] = int(cy + r_in * sin_start + 0.5)
+        fb.poly(0, 0, quad, color, True)
+        start = end
+        cos_start, sin_start = cos_end, sin_end
 
 
 def arc_bbox(cx, cy, r_out, thick, a0, a1):
     """Bounding rect (x, y, w, h) of an arc band, with a 1px margin."""
     r_in = r_out - thick
     angles = [a0, a1]
-    q = (int(a0 // 90) + 1) * 90
-    while q < a1:
-        angles.append(q)
-        q += 90
+    axis_angle = (int(a0 // 90) + 1) * 90
+    while axis_angle < a1:
+        angles.append(axis_angle)
+        axis_angle += 90
     xs = []
     ys = []
-    for a in angles:
-        c = math.cos(a * _D2R)
-        s = math.sin(a * _D2R)
-        xs.append(cx + r_out * c)
-        xs.append(cx + r_in * c)
-        ys.append(cy + r_out * s)
-        ys.append(cy + r_in * s)
+    for angle in angles:
+        cos_a = math.cos(angle * D2R)
+        sin_a = math.sin(angle * D2R)
+        xs.append(cx + r_out * cos_a)
+        xs.append(cx + r_in * cos_a)
+        ys.append(cy + r_out * sin_a)
+        ys.append(cy + r_in * sin_a)
     x0 = int(min(xs)) - 1
     y0 = int(min(ys)) - 1
     return (x0, y0, int(max(xs)) + 3 - x0, int(max(ys)) + 3 - y0)
@@ -255,37 +255,39 @@ def gauge_delta(fb, r_out, thick, old_pct, new_pct, color, track=DARK):
     if int(a_old * 2) == int(a_new * 2):   # moved < 0.5 degree
         return None
     r_mid = r_out - thick / 2
-    cap = (thick / 2 + 1) / r_mid / _D2R + 1      # cap radius in degrees
+    cap = (thick / 2 + 1) / r_mid / D2R + 1      # cap radius in degrees
     a_end = GAUGE_START + GAUGE_SWEEP
-    st = GAUGE_STEP
-    g0 = GAUGE_START
-    # 1. clear whole slices [g, h] around both the old and new end, 1 px
-    #    wider than the band (removes the old rounded cap completely)
+    step = GAUGE_STEP
+    start = GAUGE_START
+    # 1. clear whole slices [clear_from, clear_to] around both the old and
+    #    new end, 1 px wider than the band (removes the old rounded cap
+    #    completely)
     # 2. repaint the track one slice further on each side (the black
     #    polygons can spill ~1 px past their end lines), then the value.
     # Slices are cut on the same grid as gauge(), so the result matches a
     # full redraw pixel for pixel.
     a0, a1 = min(a_old, a_new) - cap, max(a_old, a_new) + cap
-    g = max(g0 + int((a0 - g0) // st) * st, g0)        # floor
-    h = min(g0 - int((g0 - a1) // st) * st, a_end)     # ceil
-    arc(fb, CX, CY, r_out + 1, thick + 2, g, h, BLACK, st, g0)
-    lo = max(g - st, g0)
-    hi = min(h + st, a_end)
-    arc(fb, CX, CY, r_out, thick, lo, hi, track, st, g0)
-    if hi >= a_end:
+    clear_from = max(start + int((a0 - start) // step) * step, start)  # floor
+    clear_to = min(start - int((start - a1) // step) * step, a_end)    # ceil
+    arc(fb, CX, CY, r_out + 1, thick + 2, clear_from, clear_to, BLACK, step,
+        start)
+    paint_from = max(clear_from - step, start)
+    paint_to = min(clear_to + step, a_end)
+    arc(fb, CX, CY, r_out, thick, paint_from, paint_to, track, step, start)
+    if paint_to >= a_end:
         _cap(fb, r_out, thick, a_end, track)
-    arc(fb, CX, CY, r_out, thick, lo, a_new, color, st, g0)
-    if lo <= g0:
-        _cap(fb, r_out, thick, g0, color)
-        lo = g0 - cap
+    arc(fb, CX, CY, r_out, thick, paint_from, a_new, color, step, start)
+    if paint_from <= start:
+        _cap(fb, r_out, thick, start, color)
+        paint_from = start - cap
     _cap(fb, r_out, thick, a_new, color)
-    return arc_bbox(CX, CY, r_out + 1, thick + 2, lo, hi + cap)
+    return arc_bbox(CX, CY, r_out + 1, thick + 2, paint_from, paint_to + cap)
 
 
 def gauge_clear(fb, r_out, thick):
     """Erase a gauge (its 270 degrees and end caps, not the gap below)."""
     r_mid = r_out - thick / 2
-    cap = (thick / 2 + 1) / r_mid / _D2R + 1
+    cap = (thick / 2 + 1) / r_mid / D2R + 1
     arc(fb, CX, CY, r_out + 1, thick + 2, GAUGE_START - cap,
         GAUGE_START + GAUGE_SWEEP + cap, BLACK, GAUGE_STEP)
 

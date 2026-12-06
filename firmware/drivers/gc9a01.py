@@ -80,28 +80,28 @@ class GC9A01:
                  baudrate=40_000_000, rotation=0, bgr=True, miso=None):
         # The SPI peripheral always claims a MISO pin; its default (GP8 on
         # SPI1) collides with DC, so park it on an unused pin instead.
-        kw = {"miso": Pin(miso)} if miso is not None else {}
+        spi_pins = {"miso": Pin(miso)} if miso is not None else {}
         self.spi = SPI(spi_id, baudrate=baudrate, polarity=0, phase=0,
-                       sck=Pin(sck), mosi=Pin(mosi), **kw)
+                       sck=Pin(sck), mosi=Pin(mosi), **spi_pins)
         self.cs = Pin(cs, Pin.OUT, value=1)
         self.dc = Pin(dc, Pin.OUT, value=0)
         self.rst = Pin(rst, Pin.OUT, value=1)
-        self._bl = None
+        self._backlight = None
         if bl is not None:
-            self._bl = PWM(Pin(bl))
-            self._bl.freq(1000)
-            self._bl.duty_u16(0)
+            self._backlight = PWM(Pin(bl))
+            self._backlight.freq(1000)
+            self._backlight.duty_u16(0)
 
         # Allocate the big buffer first, while the heap is still unfragmented
         self.buffer = bytearray(WIDTH * HEIGHT * 2)
-        self._mv = memoryview(self.buffer)
+        self._buffer_view = memoryview(self.buffer)
         self.fb = framebuf.FrameBuffer(self.buffer, WIDTH, HEIGHT,
                                        framebuf.RGB565)
 
-        self._win = b"\x00\x00\x00\xEF"  # 0..239
+        self._full_window = b"\x00\x00\x00\xEF"  # 0..239
         self._reset()
         for cmd, data, delay in _INIT:
-            self._cmd(cmd, data)
+            self._command(cmd, data)
             if delay:
                 time.sleep_ms(delay)
         self.rotation(rotation, bgr)
@@ -126,22 +126,23 @@ class GC9A01:
         self.rst(1)
         time.sleep_ms(120)
 
-    def rotation(self, r, bgr=True):
+    def rotation(self, index, bgr=True):
         """Set the panel rotation (0..3, 90 degree steps)."""
-        self._cmd(0x36, bytes((_ROTATIONS[r & 3] | (_BGR if bgr else 0),)))
+        madctl = _ROTATIONS[index & 3] | (_BGR if bgr else 0)
+        self._command(0x36, bytes((madctl,)))
 
     def brightness(self, percent):
         """Set the backlight (0..100 %) when it has a PWM pin."""
-        if self._bl is None:
+        if self._backlight is None:
             return
         percent = max(0, min(100, int(percent)))
-        self._bl.duty_u16(percent * 65535 // 100)
+        self._backlight.duty_u16(percent * 65535 // 100)
 
     def show(self):
         """Push the whole framebuffer to the panel (~46 ms: the SPI clock is
         capped at 24 MHz on this build, see config.DISPLAY_BAUD)."""
-        self._cmd(0x2A, self._win)
-        self._cmd(0x2B, self._win)
+        self._command(0x2A, self._full_window)
+        self._command(0x2B, self._full_window)
         self.cs(0)
         self.dc(0)
         self.spi.write(b"\x2C")
@@ -165,20 +166,20 @@ class GC9A01:
             return
         x1 = x + w - 1
         y1 = y + h - 1
-        self._cmd(0x2A, bytes((0, x, 0, x1)))  # all coords < 256
-        self._cmd(0x2B, bytes((0, y, 0, y1)))
+        self._command(0x2A, bytes((0, x, 0, x1)))  # all coords < 256
+        self._command(0x2B, bytes((0, y, 0, y1)))
         self.cs(0)
         self.dc(0)
         self.spi.write(b"\x2C")
         self.dc(1)
-        mv = self._mv
-        row = WIDTH * 2
+        view = self._buffer_view
+        row_bytes = WIDTH * 2
         if w == WIDTH:
-            self.spi.write(mv[y * row:(y1 + 1) * row])
+            self.spi.write(view[y * row_bytes:(y1 + 1) * row_bytes])
         else:
             start = (y * WIDTH + x) * 2
-            n = w * 2
+            span_bytes = w * 2
             for _ in range(h):
-                self.spi.write(mv[start:start + n])
-                start += row
+                self.spi.write(view[start:start + span_bytes])
+                start += row_bytes
         self.cs(1)

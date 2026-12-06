@@ -27,20 +27,20 @@ time.ticks_add = lambda a, b: a + b
 time.sleep_ms = lambda ms: advance(ms)
 
 # ---- framebuf ----
-fbmod = types.ModuleType("framebuf")
+framebuf_mod = types.ModuleType("framebuf")
 
 
 class FrameBuffer:
-    def __init__(self, *a):
+    def __init__(self, *args):
         pass
 
     def __getattr__(self, name):
-        return lambda *a, **k: None
+        return lambda *args, **kwargs: None
 
 
-fbmod.FrameBuffer = FrameBuffer
-fbmod.MONO_HLSB = fbmod.RGB565 = 0
-sys.modules["framebuf"] = fbmod
+framebuf_mod.FrameBuffer = FrameBuffer
+framebuf_mod.MONO_HLSB = framebuf_mod.RGB565 = 0
+sys.modules["framebuf"] = framebuf_mod
 
 # ---- machine / micropython (encoder driver) ----
 pins = {}
@@ -50,17 +50,17 @@ class Pin:
     IN = OUT = PULL_UP = IRQ_RISING = IRQ_FALLING = 0
     start = {}   # pin number -> level when created (default 1, pulled up)
 
-    def __init__(self, n, *a, **k):
-        self.n = n
-        self.v = Pin.start.get(n, 1)
-        pins[n] = self
+    def __init__(self, number, *args, **kwargs):
+        self.number = number
+        self.level = Pin.start.get(number, 1)
+        pins[number] = self
 
-    def value(self, v=None):
-        if v is None:
-            return self.v
-        self.v = v
+    def value(self, level=None):
+        if level is None:
+            return self.level
+        self.level = level
 
-    def irq(self, *a, **k):
+    def irq(self, *args, **kwargs):
         pass
 
 
@@ -69,7 +69,7 @@ class I2C:
     module connected)."""
     devices = {}
 
-    def __init__(self, *a, **k):
+    def __init__(self, *args, **kwargs):
         pass
 
     def scan(self):
@@ -91,12 +91,13 @@ class RTC:
     Pico that was never set)."""
     base = 1609459200          # seconds at fake clock 0
 
-    def datetime(self, t=None):
+    def datetime(self, date_time=None):
         import calendar
-        if t is None:
-            g = time.gmtime(RTC.base + _clock[0] // 1000)
-            return (g[0], g[1], g[2], g[6], g[3], g[4], g[5], 0)
-        RTC.base = (calendar.timegm((t[0], t[1], t[2], t[4], t[5], t[6],
+        if date_time is None:
+            utc = time.gmtime(RTC.base + _clock[0] // 1000)
+            return (utc[0], utc[1], utc[2], utc[6], utc[3], utc[4], utc[5], 0)
+        year, month, day, _, hour, minute, second = date_time[:7]
+        RTC.base = (calendar.timegm((year, month, day, hour, minute, second,
                                      0, 0, 0)) - _clock[0] // 1000)
 
 
@@ -113,17 +114,17 @@ sys.modules["machine"] = machine
 
 # ---- select.poll (missing on Windows): stdin never has data ----
 class _Poll:
-    def register(self, *a):
+    def register(self, *args):
         pass
 
-    def poll(self, *a):
+    def poll(self, *args):
         return []
 
 
-selectmod = types.ModuleType("select")
-selectmod.poll = _Poll
-selectmod.POLLIN = 1
-sys.modules["select"] = selectmod
+select_mod = types.ModuleType("select")
+select_mod.poll = _Poll
+select_mod.POLLIN = 1
+sys.modules["select"] = select_mod
 
 micropython = types.ModuleType("micropython")
 micropython.alloc_emergency_exception_buf = lambda n: None
@@ -150,11 +151,11 @@ class Display:
 def temp_settings_file():
     """Point core.settings at a throwaway file (tests never touch real
     data)."""
-    import core.settings as cs
+    import core.settings as settings_mod
     fd, path = tempfile.mkstemp(suffix=".json")
     os.close(fd)
     os.remove(path)
-    cs.FILE = path
+    settings_mod.FILE = path
     return path
 
 

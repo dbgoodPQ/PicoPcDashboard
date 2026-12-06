@@ -21,10 +21,10 @@ micropython.alloc_emergency_exception_buf(100)
 
 _SKIP = 2  # both pins changed at once: a state was missed
 # index = (prev_state << 2) | new_state  ->  -1, 0, +1, or _SKIP
-_TRANS = (0, -1, 1, _SKIP,
-          1, 0, _SKIP, -1,
-          -1, _SKIP, 0, 1,
-          _SKIP, 1, -1, 0)
+_TRANSITIONS = (0, -1, 1, _SKIP,
+                1, 0, _SKIP, -1,
+                -1, _SKIP, 0, 1,
+                _SKIP, 1, -1, 0)
 
 
 class Encoder:
@@ -35,10 +35,10 @@ class Encoder:
                  debounce_ms=20, reverse=False):
         # KY-040 modules usually have pull-ups on CLK/DT but not on SW;
         # enabling internal pull-ups on all three is harmless.
-        self._a = Pin(clk, Pin.IN, Pin.PULL_UP)
-        self._b = Pin(dt, Pin.IN, Pin.PULL_UP)
-        self._sw = Pin(sw, Pin.IN, Pin.PULL_UP)
-        self.steps = steps_per_detent
+        self._clk_pin = Pin(clk, Pin.IN, Pin.PULL_UP)
+        self._dt_pin = Pin(dt, Pin.IN, Pin.PULL_UP)
+        self._button_pin = Pin(sw, Pin.IN, Pin.PULL_UP)
+        self.steps_per_detent = steps_per_detent
         self.long_ms = long_ms
         self.debounce_ms = debounce_ms
         self.reverse = reverse
@@ -46,63 +46,63 @@ class Encoder:
         # rest states between clicks: 2 steps/detent rests at 00 and 11,
         # 4 steps/detent only at 11
         self._rest = (0, 3) if steps_per_detent == 2 else (3,)
-        self._state = (self._a.value() << 1) | self._b.value()
-        self._acc = 0   # steps since the last rest state
-        self._det = 0   # whole clicks not yet handed to poll()
-        self._dir = 1  # last known direction, used to recover skipped states
-        trig = Pin.IRQ_RISING | Pin.IRQ_FALLING
-        self._a.irq(self._irq, trig, hard=True)
-        self._b.irq(self._irq, trig, hard=True)
+        self._pin_state = (self._clk_pin.value() << 1) | self._dt_pin.value()
+        self._step_count = 0   # steps since the last rest state
+        self._pending_clicks = 0   # whole clicks not yet handed to poll()
+        self._direction = 1     # last direction: recovers skipped states
+        trigger = Pin.IRQ_RISING | Pin.IRQ_FALLING
+        self._clk_pin.irq(self._irq, trigger, hard=True)
+        self._dt_pin.irq(self._irq, trigger, hard=True)
 
         now = time.ticks_ms()
-        self._raw = self._stable = (self._sw.value() == 0)
-        self._raw_t = now
-        self._press_t = now
-        self._long_sent = self._stable  # ignore a button held at boot
+        self._raw_pressed = self._pressed = (self._button_pin.value() == 0)
+        self._raw_since = now
+        self._pressed_at = now
+        self._long_sent = self._pressed  # ignore a button held at boot
 
     def _irq(self, _pin):
         # Runs in hard-IRQ context: no allocation, keep it tiny.
-        s = (self._a.value() << 1) | self._b.value()
-        t = _TRANS[(self._state << 2) | s]
-        if t == _SKIP:
-            self._acc += self._dir + self._dir
-        elif t:
-            self._acc += t
-            self._dir = t
-        self._state = s
-        if s in self._rest:
+        state = (self._clk_pin.value() << 1) | self._dt_pin.value()
+        move = _TRANSITIONS[(self._pin_state << 2) | state]
+        if move == _SKIP:
+            self._step_count += self._direction + self._direction
+        elif move:
+            self._step_count += move
+            self._direction = move
+        self._pin_state = state
+        if state in self._rest:
             # at a detent: round to whole clicks, drop the remainder
-            acc = self._acc
-            half = self.steps >> 1
-            if acc >= half:
-                self._det += (acc + half) // self.steps
-            elif acc <= -half:
-                self._det -= (half - acc) // self.steps
-            self._acc = 0
+            steps = self._step_count
+            half = self.steps_per_detent >> 1
+            if steps >= half:
+                self._pending_clicks += (steps + half) // self.steps_per_detent
+            elif steps <= -half:
+                self._pending_clicks -= (half - steps) // self.steps_per_detent
+            self._step_count = 0
 
     def _take_detents(self):
-        st = disable_irq()
+        irq_state = disable_irq()
         self._irq(None)  # catch up on an edge the IRQ may have missed
-        d = self._det
-        self._det = 0
-        enable_irq(st)
-        return -d if self.reverse else d
+        clicks = self._pending_clicks
+        self._pending_clicks = 0
+        enable_irq(irq_state)
+        return -clicks if self.reverse else clicks
 
     def _poll_button(self, now, out):
-        raw = self._sw.value() == 0
-        if raw != self._raw:
-            self._raw = raw
-            self._raw_t = now
-        elif (raw != self._stable and
-              time.ticks_diff(now, self._raw_t) >= self.debounce_ms):
-            self._stable = raw
+        raw = self._button_pin.value() == 0
+        if raw != self._raw_pressed:
+            self._raw_pressed = raw
+            self._raw_since = now
+        elif (raw != self._pressed and
+              time.ticks_diff(now, self._raw_since) >= self.debounce_ms):
+            self._pressed = raw
             if raw:
-                self._press_t = now
+                self._pressed_at = now
                 self._long_sent = False
             elif not self._long_sent:
                 out.append((CLICK, 0))
-        if (self._stable and not self._long_sent
-                and time.ticks_diff(now, self._press_t) >= self.long_ms):
+        if (self._pressed and not self._long_sent
+                and time.ticks_diff(now, self._pressed_at) >= self.long_ms):
             self._long_sent = True
             out.append((LONG, 0))
 
@@ -110,8 +110,8 @@ class Encoder:
         """Events since the last call: (ROTATE, +-clicks), (CLICK, 0), (LONG,
         0)."""
         out = []
-        d = self._take_detents()
-        if d:
-            out.append((ROTATE, d))
+        clicks = self._take_detents()
+        if clicks:
+            out.append((ROTATE, clicks))
         self._poll_button(time.ticks_ms(), out)
         return out

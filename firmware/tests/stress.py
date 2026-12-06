@@ -22,22 +22,22 @@ ctx = main.build()
 
 class FakeEncoder:
     def __init__(self):
-        self.q = []
+        self.queue = []
 
     def poll(self):
-        q, self.q = self.q, []
-        return q
+        events, self.queue = self.queue, []
+        return events
 
 
 def random_event():
-    r = random.random()
-    if r < 0.62:
+    roll = random.random()
+    if roll < 0.62:
         return ROTATE, random.choice((1, -1))
-    return (CLICK, 0) if r < 0.9 else (LONG, 0)
+    return (CLICK, 0) if roll < 0.9 else (LONG, 0)
 
 
-enc = FakeEncoder()
-ctx.encoder = enc
+encoder = FakeEncoder()
+ctx.encoder = encoder
 FRAMES = 9000
 mem_errors = 0
 min_free = 10 ** 9
@@ -45,12 +45,12 @@ fails = {1024: 0, 4096: 0}
 visits = {}
 last = time.ticks_ms()
 frame_ms = 1000 // 30
-for f in range(FRAMES):
+for frame in range(FRAMES):
     now = time.ticks_ms()
     dt = time.ticks_diff(now, last)
     last = now
-    if f % 6 == 0:
-        enc.q.append(random_event())
+    if frame % 6 == 0:
+        encoder.queue.append(random_event())
     try:
         main.step(ctx, dt)
     except MemoryError:
@@ -59,18 +59,18 @@ for f in range(FRAMES):
         gc.collect()
     name = ctx.apps.top.name
     visits[name] = visits.get(name, 0) + 1
-    if f % 150 == 0:
+    if frame % 150 == 0:
         gc.collect()
-        fr = gc.mem_free()
-        min_free = min(min_free, fr)
+        free = gc.mem_free()
+        min_free = min(min_free, free)
         for size in fails:
             try:
-                b = bytearray(size)
-                del b
+                block = bytearray(size)
+                del block
             except MemoryError:
                 fails[size] += 1
-        if f % 1500 == 0:
-            print("frame", f, "free", fr, "app", name)
+        if frame % 1500 == 0:
+            print("frame", frame, "free", free, "app", name)
     spare = frame_ms - time.ticks_diff(time.ticks_ms(), now)
     if spare > main.GC_MIN_SPARE_MS:
         gc.collect()

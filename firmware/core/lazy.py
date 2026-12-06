@@ -14,10 +14,10 @@ import sys
 class LazyApp:
     """A menu entry that imports and creates its app on first open."""
 
-    def __init__(self, ctx, module, cls, name, color, icon):
+    def __init__(self, ctx, module, class_name, name, color, icon):
         self.ctx = ctx
         self.module = module   # e.g. "apps.pong"
-        self.cls = cls         # e.g. "PongApp"
+        self.class_name = class_name         # e.g. "PongApp"
         self.name = name
         self.color = color
         self.icon = icon
@@ -31,8 +31,9 @@ class LazyApp:
         """Import the module and create the app (once); return it."""
         if self.app is None:
             gc.collect()
-            mod = __import__(self.module, None, None, (self.cls,))
-            self.app = getattr(mod, self.cls)(self.ctx)
+            module_obj = __import__(self.module, None, None,
+                                    (self.class_name,))
+            self.app = getattr(module_obj, self.class_name)(self.ctx)
         return self.app
 
     def unload(self):
@@ -47,8 +48,8 @@ class LazyApp:
         pkg = self.module.rpartition(".")[0]
         if pkg.count(".") >= 1:                  # apps.offroad
             purge = pkg
-        for name in [n for n in sys.modules
-                     if n == purge or n.startswith(purge + ".")]:
+        for name in [loaded for loaded in sys.modules
+                     if loaded == purge or loaded.startswith(purge + ".")]:
             del sys.modules[name]
         parent_name, _, leaf = purge.rpartition(".")
         parent = sys.modules.get(parent_name)

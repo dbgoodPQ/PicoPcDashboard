@@ -8,7 +8,7 @@ class ScreenSaver:
     def __init__(self, ctx):
         self.ctx = ctx
         self.idle_ms = 0
-        self.off = False
+        self.screen_off = False
         self._alerts = 0        # apps.alerts when the screen went off
 
     def limit_ms(self):
@@ -18,7 +18,7 @@ class ScreenSaver:
     def filter(self, events, dt):
         """Called every loop with the knob events; returns the ones for the
         apps. While the screen is off (self.off) nothing is passed on."""
-        if self.off:
+        if self.screen_off:
             if events or self.ctx.apps.alerts != self._alerts:
                 self.wake()
             return []
@@ -33,13 +33,13 @@ class ScreenSaver:
 
     def sleep(self):
         """Black screen; nothing is drawn until wake()."""
-        self.off = True
+        self.screen_off = True
         self._alerts = self.ctx.apps.alerts
-        d = self.ctx.display
-        d.fb.fill(0)
-        d.show()
+        display = self.ctx.display
+        display.fb.fill(0)
+        display.show()
 
     def wake(self):
-        self.off = False
+        self.screen_off = False
         self.idle_ms = 0
         self.ctx.apps.refresh()
