@@ -402,7 +402,7 @@ class SkyShieldApp(App):
             elif state == PLAY:
                 self._fire()
             elif state == PAUSED:
-                self.state = getattr(self, "_resume", PLAY)
+                self.state = getattr(self, "_resume_state", PLAY)
                 self._needs_full_redraw = True
 
     # ---------- simulation ----------
