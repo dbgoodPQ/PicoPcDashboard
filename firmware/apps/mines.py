@@ -27,7 +27,8 @@ the HUD when its numbers change).
 import random
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, scores
+from core.scores import format_time
 
 CX = ui.CX
 CY = ui.CY
@@ -73,11 +74,6 @@ def _build_cells():
                    for dx in (0, CELL) for dy in (0, CELL)):
                 cells.append(row * GRID + col)
     return cells
-
-
-def format_time(ms):
-    secs = ms // 1000
-    return "%d:%02d" % (secs // 60, secs % 60)
 
 
 class MinesApp(App):
@@ -133,8 +129,8 @@ class MinesApp(App):
         self._needs_full_redraw = True
 
     def _best_time(self, level=None):
-        best = self.ctx.settings.get("mines_best") or {}
-        return best.get(LEVELS[self.level if level is None else level][0], 0)
+        level_name = LEVELS[self.level if level is None else level][0]
+        return scores.best(self.ctx.settings, "mines", level_name)
 
     def _place_bombs(self, safe):
         """Bombs anywhere but `safe` and its neighbours (first open)."""
@@ -210,14 +206,8 @@ class MinesApp(App):
             if self.has_mine[cell] and self.cell_state[cell] != MARKED:
                 self.cell_state[cell] = MARKED
                 self.marks += 1
-        best = dict(self.ctx.settings.get("mines_best") or {})
-        key = LEVELS[self.level][0]
-        old_best = best.get(key, 0)
-        self.new_best = not old_best or self.elapsed_ms < old_best
-        if self.new_best:
-            best[key] = self.elapsed_ms
-            self.ctx.settings.set("mines_best", best)
-            self.ctx.settings.save()
+        self.new_best = scores.submit(self.ctx.settings, "mines",
+                                      self.elapsed_ms, LEVELS[self.level][0])
         self._needs_full_redraw = True
 
     # ---------- input ----------

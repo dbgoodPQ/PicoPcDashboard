@@ -20,7 +20,7 @@ import random
 import time
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, scores
 from core.ui import D2R, ang_diff, clamp
 
 CX = ui.CX
@@ -122,7 +122,7 @@ class DefenderApp(App):
 
     # ---------- game state ----------
     def _best_score(self):
-        return self.ctx.settings.get("defender_best")
+        return scores.best(self.ctx.settings, "defender")
 
     def _new_game(self):
         self.score = 0
@@ -299,10 +299,8 @@ class DefenderApp(App):
 
     def _game_over(self):
         self.state = OVER
-        if self.score > self._best_score():
-            self.new_best = True
-            self.ctx.settings.set("defender_best", self.score)
-            self.ctx.settings.save()
+        self.new_best = scores.submit(self.ctx.settings, "defender",
+                                      self.score)
         self._needs_full_redraw = True
 
     # ---------- drawing helpers ----------

@@ -35,7 +35,7 @@ import random
 from array import array
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, scores
 
 CX = ui.CX
 CY = ui.CY
@@ -222,7 +222,7 @@ class SkyShieldApp(App):
 
     # ---------- game state ----------
     def _best_score(self):
-        return self.ctx.settings.get("skyshield_best") or 0
+        return scores.best(self.ctx.settings, "skyshield")
 
     def _new_game(self):
         self._reset()
@@ -375,10 +375,8 @@ class SkyShieldApp(App):
     def _game_over(self):
         self.state = OVER
         self.timer = 0
-        if self.score > self._best_score():
-            self.new_best = True
-            self.ctx.settings.set("skyshield_best", self.score)
-            self.ctx.settings.save()
+        self.new_best = scores.submit(self.ctx.settings, "skyshield",
+                                      self.score)
         self._needs_full_redraw = True
 
     # ---------- input ----------

@@ -3,15 +3,16 @@
 The same screen with POMO_ITEMS is the Pomodoro SETUP page.
 "Set time" opens the Set time screen (apps.settime).
 "Screen off" steps through SAVER_MIN (0 = Never).
-"Scores" resets the Snake / Defender / Asteroid / Sky Shield best scores:
-click, turn to YES, click.
+"Scores" shows every game's record in turn (core.scores) and resets them
+all: click, turn to YES, click.
 """
 
 import sys
+import time
 
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, scores
 
 # (label, key, kind, min, max, step, choices-or-format)
 ITEMS = (
@@ -28,8 +29,7 @@ POMO_ITEMS = (
     ("Auto next", "pomo_auto", "bool", 0, 1, 1, ("Off", "On")),
 )
 SAVER_MIN = (5, 10, 15, 30, 0)     # minutes; 0 = never
-SCORE_KEYS = ("snake_best", "defender_best", "asteroid_best",
-              "skyshield_best")
+SCORE_CYCLE_MS = 2000     # Scores row: each record shows this long
 
 
 class SettingsApp(App):
@@ -81,9 +81,7 @@ class SettingsApp(App):
             self.editing = not self.editing
             if kind == "reset":
                 if not self.editing and self.confirm:
-                    for score_key in SCORE_KEYS:
-                        settings.set(score_key, 0)
-                    settings.save()
+                    scores.reset_all(settings)
                 self.confirm = 0
             elif not self.editing:
                 settings.save()
@@ -99,8 +97,11 @@ class SettingsApp(App):
         return (self.selected, self.editing, self.confirm, value)
 
     def _scores(self):
-        get = self.ctx.settings.get
-        return "Snake %d  Def %d" % (get("snake_best"), get("defender_best"))
+        """The record shown now: each one in turn, SCORE_CYCLE_MS apiece."""
+        lines = scores.summary(self.ctx.settings)
+        if not lines:
+            return "none yet"
+        return lines[(time.ticks_ms() // SCORE_CYCLE_MS) % len(lines)]
 
     def draw(self, fb):
         label, key, kind, lo, hi, step, choices = self.items[self.selected]

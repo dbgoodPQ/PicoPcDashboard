@@ -19,7 +19,7 @@ The wall is drawn along the real edge of the playable cells.
 import random
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, scores
 
 CX = ui.CX
 CY = ui.CY
@@ -139,7 +139,7 @@ class SnakeApp(App):
         self._place_food()
 
     def _best_score(self):
-        return self.ctx.settings.get("snake_best")
+        return scores.best(self.ctx.settings, "snake")
 
     def _is_free(self, cell):
         return (self.arena[cell] and not self.occupied[cell] and
@@ -264,10 +264,8 @@ class SnakeApp(App):
 
     def _die(self):
         self.state = OVER
-        if self.score > self._best_score():
-            self.new_best = True
-            self.ctx.settings.set("snake_best", self.score)
-            self.ctx.settings.save()
+        self.new_best = scores.submit(self.ctx.settings, "snake",
+                                      self.score)
         self._needs_full_redraw = True
 
     # ---------- drawing ----------
