@@ -657,8 +657,11 @@ class OffRoadApp(GameApp):
 
     def _draw_soil(self, fb, first, last):
         """Terrain band (and its surface line) for whole degrees
-        first..last. Runs of plain ground, mud or boost pads are filled as
-        one polygon each; lava and cracks slice by slice."""
+        first..last. First the fills: runs of plain ground, mud or boost
+        pads as one polygon each, lava and cracks slice by slice. Then the
+        lines, one degree further each side: a fill can cover the tip of
+        its neighbour's line, so lines always go last (a repair then draws
+        the same pixels as the whole planet)."""
         top_x, top_y = self._top_x, self._top_y
         inner_x, inner_y = self._inner_x, self._inner_y
         poly = self._poly
@@ -670,34 +673,17 @@ class OffRoadApp(GameApp):
             slice_kind = kind[here]
             if slice_kind == tracks.LAVA or slice_kind == tracks.CRACK:
                 there = (deg + 1) % 360
-                x0, y0 = top_x[here], top_y[here]       # the surface line
-                x1, y1 = top_x[there], top_y[there]
                 poly[0] = inner_x[here]
                 poly[1] = inner_y[here]
-                poly[2] = x0
-                poly[3] = y0
-                poly[4] = x1
-                poly[5] = y1
+                poly[2] = top_x[here]
+                poly[3] = top_y[here]
+                poly[4] = top_x[there]
+                poly[5] = top_y[there]
                 poly[6] = inner_x[there]
                 poly[7] = inner_y[there]
-                if slice_kind == tracks.LAVA:
-                    fb.poly(0, 0, poly, tracks.LAVA_COLOR, True)
-                    fb.line(x0, y0, x1, y1, tracks.LAVA_TOP_COLOR)
-                else:
-                    # cracked ground: the soil with dark zigzag cracks and
-                    # a broken surface line
-                    fb.poly(0, 0, poly, track.soil_color, True)
-                    if here % 2 == 0:
-                        fb.line(x0, y0, x1, y1, track.top_color)
-                    mid_x = (x0 + x1 + inner_x[here] + inner_x[there]) // 4
-                    mid_y = (y0 + y1 + inner_y[here] + inner_y[there]) // 4
-                    if here % 2:
-                        fb.line(x0, y0, mid_x, mid_y, 0)
-                        fb.line(mid_x, mid_y, inner_x[there], inner_y[there],
-                                0)
-                    else:
-                        fb.line(x1, y1, mid_x, mid_y, 0)
-                        fb.line(mid_x, mid_y, inner_x[here], inner_y[here], 0)
+                fb.poly(0, 0, poly, tracks.LAVA_COLOR
+                        if slice_kind == tracks.LAVA else track.soil_color,
+                        True)
                 deg += 1
                 continue
             # a run of the same kind
@@ -708,22 +694,44 @@ class OffRoadApp(GameApp):
             self._fill_run(fb, deg, run_end,
                            tracks.MUD_COLOR if slice_kind == tracks.MUD
                            else track.soil_color)
-            for slice_deg in range(deg, run_end + 1):
-                here = slice_deg % 360
-                there = (slice_deg + 1) % 360
-                x0, y0 = top_x[here], top_y[here]       # the surface line
-                x1, y1 = top_x[there], top_y[there]
-                if slice_kind == tracks.BOOST:
-                    # a bright double line: the pad
-                    fb.line(x0, y0, x1, y1, tracks.BOOST_COLOR)
-                    fb.line((x0 * 3 + inner_x[here]) // 4,
-                            (y0 * 3 + inner_y[here]) // 4,
-                            (x1 * 3 + inner_x[there]) // 4,
-                            (y1 * 3 + inner_y[there]) // 4,
-                            tracks.BOOST_COLOR)
-                elif slice_kind != tracks.MUD:
-                    fb.line(x0, y0, x1, y1, track.top_color)
             deg = run_end + 1
+        for deg in range(first - 1, last + 2):
+            self._slice_lines(fb, deg % 360)
+
+    def _slice_lines(self, fb, here):
+        """The lines of degree `here`: its surface line, a boost pad's
+        double line, a crack's dark zigzag."""
+        top_x, top_y = self._top_x, self._top_y
+        inner_x, inner_y = self._inner_x, self._inner_y
+        track = self.track
+        slice_kind = track.kind[here]
+        there = (here + 1) % 360
+        x0, y0 = top_x[here], top_y[here]       # the surface line
+        x1, y1 = top_x[there], top_y[there]
+        if slice_kind == tracks.LAVA:
+            fb.line(x0, y0, x1, y1, tracks.LAVA_TOP_COLOR)
+        elif slice_kind == tracks.CRACK:
+            # cracked ground: dark zigzag cracks and a broken surface line
+            if here % 2 == 0:
+                fb.line(x0, y0, x1, y1, track.top_color)
+            mid_x = (x0 + x1 + inner_x[here] + inner_x[there]) // 4
+            mid_y = (y0 + y1 + inner_y[here] + inner_y[there]) // 4
+            if here % 2:
+                fb.line(x0, y0, mid_x, mid_y, 0)
+                fb.line(mid_x, mid_y, inner_x[there], inner_y[there], 0)
+            else:
+                fb.line(x1, y1, mid_x, mid_y, 0)
+                fb.line(mid_x, mid_y, inner_x[here], inner_y[here], 0)
+        elif slice_kind == tracks.BOOST:
+            # a bright double line: the pad
+            fb.line(x0, y0, x1, y1, tracks.BOOST_COLOR)
+            fb.line((x0 * 3 + inner_x[here]) // 4,
+                    (y0 * 3 + inner_y[here]) // 4,
+                    (x1 * 3 + inner_x[there]) // 4,
+                    (y1 * 3 + inner_y[there]) // 4,
+                    tracks.BOOST_COLOR)
+        elif slice_kind != tracks.MUD:
+            fb.line(x0, y0, x1, y1, track.top_color)
 
     def _core_band(self, fb, start_angle, end_angle, color, deep=False):
         """The planet core from the HUD ring (HUD_R; deep: CORE_R) out to
