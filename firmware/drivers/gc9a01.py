@@ -109,7 +109,7 @@ class GC9A01:
         self.show()
         self.brightness(100)
 
-    def _cmd(self, cmd, data=b""):
+    def _command(self, cmd, data=b""):
         self.cs(0)
         self.dc(0)
         self.spi.write(bytes((cmd,)))

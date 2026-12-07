@@ -60,8 +60,32 @@ class Pin:
             return self.level
         self.level = level
 
+    def __call__(self, level=None):
+        return self.value(level)
+
     def irq(self, *args, **kwargs):
         pass
+
+
+class SPI:
+    """Records every write (display driver)."""
+
+    def __init__(self, *args, **kwargs):
+        self.writes = []
+
+    def write(self, data):
+        self.writes.append(bytes(data))
+
+
+class PWM:
+    def __init__(self, pin):
+        self.duty = None
+
+    def freq(self, hz):
+        pass
+
+    def duty_u16(self, duty):
+        self.duty = duty
 
 
 class I2C:
@@ -104,6 +128,8 @@ class RTC:
 machine = types.ModuleType("machine")
 machine.Pin = Pin
 machine.I2C = I2C
+machine.SPI = SPI
+machine.PWM = PWM
 machine.RTC = RTC
 machine.freq = lambda f=None: None
 machine.reset = lambda: None
