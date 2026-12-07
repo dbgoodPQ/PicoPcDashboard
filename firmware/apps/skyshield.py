@@ -35,14 +35,15 @@ import random
 from array import array
 from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons, scores
+from core import ui, scores
+from apps.catalogue import SKYSHIELD as ENTRY
 
 CX = ui.CX
 CY = ui.CY
 D2R = ui.D2R
 
-NAME = "Sky Shield"
-COLOR = ui.rgb(80, 200, 255)
+NAME = ENTRY.name
+COLOR = ENTRY.color
 
 GROUND_Y = 196                # top of the ground strip
 CITY_X = (52, 84, 156, 188)
@@ -183,9 +184,9 @@ def _rect_around(x0, y0, x1, y1, margin=2):
 class SkyShieldApp(GameApp):
     """Sky Shield: aim along the arc, click to fire."""
 
-    name = NAME
-    color = COLOR
-    icon = staticmethod(icons.shield)
+    name = ENTRY.name
+    color = ENTRY.color
+    icon = staticmethod(ENTRY.icon)
 
     LIVE_STATES = (PLAY, WAVE_END)
 

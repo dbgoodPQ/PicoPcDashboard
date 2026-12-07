@@ -27,14 +27,15 @@ the HUD when its numbers change).
 import random
 from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons, scores
+from core import ui, scores
+from apps.catalogue import MINES as ENTRY
 from core.scores import format_time
 
 CX = ui.CX
 CY = ui.CY
 
-NAME = "Round Mines"
-COLOR = ui.rgb(230, 60, 60)
+NAME = ENTRY.name
+COLOR = ENTRY.color
 
 CELL = 20
 GRID = 10                      # 10 x 10 grid...
@@ -79,9 +80,9 @@ def _build_cells():
 class MinesApp(GameApp):
     """Round Mines: mark, then open; clear every safe cell."""
 
-    name = NAME
-    color = COLOR
-    icon = staticmethod(icons.mine)
+    name = ENTRY.name
+    color = ENTRY.color
+    icon = staticmethod(ENTRY.icon)
 
     LIVE_STATES = (PLAY,)
 

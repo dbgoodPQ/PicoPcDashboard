@@ -19,7 +19,8 @@ The wall is drawn along the real edge of the playable cells.
 import random
 from core.game import GameApp, PAUSED
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons, scores
+from core import ui, scores
+from apps.catalogue import SNAKE as ENTRY
 
 CX = ui.CX
 CY = ui.CY
@@ -44,7 +45,7 @@ BODY_COLOR = ui.rgb(120, 220, 40)
 FOOD_COLOR = ui.RED
 BONUS_COLOR = ui.YELLOW
 WALL_COLOR = ui.rgb(70, 70, 70)
-SNAKE_COLOR = ui.rgb(150, 230, 50)
+SNAKE_COLOR = ENTRY.color
 
 STEP_X = (1, 0, -1, 0)                 # right, down, left, up
 STEP_Y = (0, 1, 0, -1)
@@ -98,9 +99,9 @@ def _build_arena():
 class SnakeApp(GameApp):
     """Ring Snake: the knob turns the snake left / right."""
 
-    name = "Snake"
-    color = SNAKE_COLOR
-    icon = staticmethod(icons.snake)
+    name = ENTRY.name
+    color = ENTRY.color
+    icon = staticmethod(ENTRY.icon)
     fps = 60        # an even number of frames per move at every speed
 
     LIVE_STATES = (PLAY,)

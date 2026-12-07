@@ -23,14 +23,15 @@ import random
 from array import array
 from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons, scores
+from core import ui, scores
+from apps.catalogue import ASTEROIDS as ENTRY
 
 CX = ui.CX
 CY = ui.CY
 D2R = ui.D2R
 
-NAME = "Asteroid Ring"
-COLOR = ui.rgb(170, 140, 255)
+NAME = ENTRY.name
+COLOR = ENTRY.color
 
 AIM_STEP = 10                 # degrees per knob click
 SHIP_R = 10                   # tip distance from the centre
@@ -110,9 +111,9 @@ class Rock:
 class AsteroidsApp(GameApp):
     """Asteroid Ring: aim with the knob, click to fire."""
 
-    name = NAME
-    color = COLOR
-    icon = staticmethod(icons.rock)
+    name = ENTRY.name
+    color = ENTRY.color
+    icon = staticmethod(ENTRY.icon)
 
     LIVE_STATES = (PLAY,)
 

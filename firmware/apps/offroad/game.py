@@ -48,7 +48,8 @@ import time
 from array import array
 from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui
+from apps.catalogue import OFFROAD as ENTRY
 from apps.offroad import tracks
 from apps.offroad import physics as phys
 from apps.offroad import ai
@@ -57,8 +58,8 @@ CX = ui.CX
 CY = ui.CY
 D2R = ui.D2R
 
-COLOR = ui.rgb(255, 120, 40)
-NAME = "Orbit OffRoad"
+COLOR = ENTRY.color
+NAME = ENTRY.name
 
 # TITLE = the planets screen
 TITLE, DIFFICULTY, COUNT, RACE, FINISH, OPTS = range(6)
@@ -179,9 +180,9 @@ class OffRoadApp(GameApp):
     """Orbit OffRoad: planet and difficulty screens, the race and its results.
     """
 
-    name = NAME
-    color = COLOR
-    icon = staticmethod(icons.truck)
+    name = ENTRY.name
+    color = ENTRY.color
+    icon = staticmethod(ENTRY.icon)
 
     LIVE_STATES = (COUNT, RACE)
 

@@ -7,12 +7,13 @@ The same screen with POMO_ITEMS is the Pomodoro SETUP page.
 all: click, turn to YES, click.
 """
 
-import sys
 import time
 
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons, scores
+from core import ui, scores
+from core.lazy import forget
+from apps.catalogue import SETTINGS
 
 # (label, key, kind, min, max, step, choices-or-format)
 ITEMS = (
@@ -35,9 +36,9 @@ SCORE_CYCLE_MS = 2000     # Scores row: each record shows this long
 class SettingsApp(App):
     """Settings screen: pick an item, click to edit, long press saves."""
 
-    name = "Settings"
-    color = ui.GREY
-    icon = staticmethod(icons.gear)
+    name = SETTINGS.name
+    color = SETTINGS.color
+    icon = staticmethod(SETTINGS.icon)
 
     def __init__(self, ctx, items=ITEMS, title="SETTINGS"):
         super().__init__(ctx)
@@ -50,7 +51,7 @@ class SettingsApp(App):
     def enter(self):
         self.editing = False
         self.confirm = 0
-        sys.modules.pop("apps.settime", None)   # back from Set time: free it
+        forget("apps.settime")          # back from Set time: free it
 
     def exit(self):
         self.ctx.settings.save()

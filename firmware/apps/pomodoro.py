@@ -12,12 +12,12 @@ Alert:   click = start next phase (or dismiss, if auto-start is on)
 Long press anywhere = back (timer keeps running)
 """
 
-import sys
 import time
 import config
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui, icons, timers
+from core.lazy import forget
 from core.timers import IDLE, RUNNING, PAUSED, DONE
 
 MINUTE_MS = getattr(config, "POMO_MINUTE_MS", 60_000)
@@ -123,13 +123,7 @@ class PomodoroApp(App):
         self.choice = 0
         if self._setup_open:        # back from SETUP: free the settings screen
             self._setup_open = False
-            sys.modules.pop("apps.settings_app", None)
-            apps = sys.modules.get("apps")
-            if apps is not None and hasattr(apps, "settings_app"):
-                try:
-                    delattr(apps, "settings_app")
-                except (AttributeError, TypeError):
-                    pass
+            forget("apps.settings_app")
 
     def _open_setup(self):
         from apps.settings_app import SettingsApp, POMO_ITEMS

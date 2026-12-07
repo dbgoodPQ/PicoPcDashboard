@@ -72,8 +72,9 @@ check(ctx.settings.get("pomo_focus") == 15 and ctx.settings.get("pomo_auto"),
 ev(LONG)
 check(ctx.apps.top is app and app.choice == 0, "long press: back to the ready "
       "screen (START picked)")
-check("apps.settings_app" not in sys.modules, "...the settings screen is "
-      "freed")
+check("apps.settings_app" not in sys.modules and
+      not hasattr(sys.modules["apps"], "settings_app"),
+      "...the settings screen is freed")
 check(app.timer.remaining_ms() == 15 * MIN, "the ready screen shows 15:00")
 saved = Settings(config.DEFAULT_SETTINGS)
 check(saved.get("pomo_focus") == 15, "...and it is saved")

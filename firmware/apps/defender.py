@@ -20,7 +20,8 @@ import random
 import time
 from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons, scores
+from core import ui, scores
+from apps.catalogue import DEFENDER as ENTRY
 from core.ui import D2R, ang_diff, clamp
 
 CX = ui.CX
@@ -51,7 +52,7 @@ LIVES = 3                     # also the most you can have
 POINTS_PER_HIT = 10
 LAUNCH_SPREAD = 6             # random launch deviation, degrees
 
-COLOR = ui.ORANGE
+COLOR = ENTRY.color
 PADDLE_COLOR = ui.CYAN
 WALL_COLOR = ui.rgb(60, 60, 60)
 TOUGH_COLOR = ui.rgb(255, 80, 200)
@@ -99,9 +100,9 @@ def _pattern(level):
 class DefenderApp(GameApp):
     """Core Defender: keep the ball off the core with a paddle on the ring."""
 
-    name = "Defender"
-    color = COLOR
-    icon = staticmethod(icons.defender)
+    name = ENTRY.name
+    color = ENTRY.color
+    icon = staticmethod(ENTRY.icon)
 
     LIVE_STATES = (SERVE, PLAY)
 

@@ -140,6 +140,15 @@ ev(CLICK)
 ev(ROTATE, 1)
 ev(CLICK)
 check(ctx.settings.get("snake_best") == 0, "Scores reset to 0")
+settings_screen.selected = 0                   # Set time
+frames()
+ev(CLICK)
+check(apps.top.name == "Set time", "Set time opens")
+ev(LONG)
+apps_package = sys.modules["apps"]
+check(apps.top is settings_screen and "apps.settime" not in sys.modules and
+      not hasattr(apps_package, "settime"),
+      "back from Set time: its module is freed (not kept by the package)")
 ev(LONG)
 check("apps.settings_app" not in sys.modules,
       "Settings unloaded at the clock")

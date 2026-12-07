@@ -18,7 +18,8 @@ import random
 from array import array
 from core.game import GameApp, PAUSED, draw_band
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui
+from apps.catalogue import PONG as ENTRY
 from core.ui import D2R, ang_diff, clamp
 
 CX = ui.CX
@@ -85,9 +86,9 @@ YOU, CPU = 0, 1
 class PongApp(GameApp):
     """Ring Pong against the computer."""
 
-    name = "Pong"
-    color = ui.GREEN
-    icon = staticmethod(icons.pong)
+    name = ENTRY.name
+    color = ENTRY.color
+    icon = staticmethod(ENTRY.icon)
     fps = 60        # at 30 a fast ball jumps more than its size: looks double
 
     LIVE_STATES = (PLAY,)

@@ -18,10 +18,10 @@ from core.app import App
 from core.lazy import LazyApp
 from core.events import ROTATE, CLICK
 from core import ui, icons
+from apps.catalogue import TOOLS, CALC
 
 CX = ui.CX
 CY = ui.CY
-TOOLS_COLOR = ui.PURPLE
 
 
 def _now():
@@ -312,12 +312,11 @@ class PickTool(App):
 class ToolsApp(MenuApp):
     """The Tools sub menu."""
 
-    name = "Tools"
-    color = TOOLS_COLOR
-    icon = staticmethod(icons.wrench)
+    name = TOOLS.name
+    color = TOOLS.color
+    icon = staticmethod(TOOLS.icon)
 
     def __init__(self, ctx):
         super().__init__(ctx, [DiceTool(ctx), CoinTool(ctx), PickTool(ctx),
-                               LazyApp(ctx, "apps.calc", "CalcTool", "Calc",
-                                       ui.CYAN, icons.calc)],
+                               LazyApp(ctx, CALC)],
                          root=False)

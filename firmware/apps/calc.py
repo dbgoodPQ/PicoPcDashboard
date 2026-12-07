@@ -21,6 +21,7 @@ import math
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
 from core import ui
+from apps.catalogue import CALC
 
 CX = ui.CX
 DIGITS = 10
@@ -190,8 +191,9 @@ ZERO = (0, 0)
 class CalcTool(App):
     """Pocket calculator with a memory."""
 
-    name = "Calc"
-    color = ui.CYAN
+    name = CALC.name
+    color = CALC.color
+    icon = staticmethod(CALC.icon)
 
     def __init__(self, ctx):
         super().__init__(ctx)

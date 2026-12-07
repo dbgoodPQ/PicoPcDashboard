@@ -7,14 +7,9 @@ back to the main menu (see core/lazy.py).
 """
 
 from apps.menu import MenuApp
+from apps import catalogue
 from core.lazy import LazyApp
 from core import ui, icons
-
-SNAKE_COLOR = ui.rgb(150, 230, 50)   # same as apps/snake.py
-OFFROAD_COLOR = ui.rgb(255, 120, 40)  # same as apps/offroad/game.py
-MINES_COLOR = ui.rgb(230, 60, 60)     # same as apps/mines.py
-ASTEROID_COLOR = ui.rgb(170, 140, 255)  # same as apps/asteroids.py
-SKY_COLOR = ui.rgb(80, 200, 255)      # same as apps/skyshield.py
 
 
 class GamesApp(MenuApp):
@@ -25,18 +20,5 @@ class GamesApp(MenuApp):
     icon = staticmethod(icons.gamepad)
 
     def __init__(self, ctx):
-        super().__init__(ctx, [
-            LazyApp(ctx, "apps.pong", "PongApp", "Pong", ui.GREEN, icons.pong),
-            LazyApp(ctx, "apps.snake", "SnakeApp", "Snake", SNAKE_COLOR,
-                    icons.snake),
-            LazyApp(ctx, "apps.defender", "DefenderApp", "Defender", ui.ORANGE,
-                    icons.defender),
-            LazyApp(ctx, "apps.offroad.game", "OffRoadApp", "Orbit OffRoad",
-                    OFFROAD_COLOR, icons.truck),
-            LazyApp(ctx, "apps.mines", "MinesApp", "Round Mines", MINES_COLOR,
-                    icons.mine),
-            LazyApp(ctx, "apps.asteroids", "AsteroidsApp", "Asteroid Ring",
-                    ASTEROID_COLOR, icons.rock),
-            LazyApp(ctx, "apps.skyshield", "SkyShieldApp", "Sky Shield",
-                    SKY_COLOR, icons.shield),
-        ], root=False)
+        super().__init__(ctx, [LazyApp(ctx, entry)
+                               for entry in catalogue.GAMES], root=False)

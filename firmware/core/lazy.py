@@ -1,6 +1,7 @@
 """Menu entries whose code is loaded only when they are opened.
 
-A LazyApp stands in a menu with just a name, colour and icon. Clicking it
+A LazyApp stands in a menu with just a name, colour and icon (its entry in
+apps/catalogue.py). Clicking it
 imports the module and creates the app; unload() drops both again so the
 bytecode and the app's state are freed. The root menu unloads every lazy
 entry when it is shown again, so games and tools cost no RAM while unused.
@@ -14,13 +15,13 @@ import sys
 class LazyApp:
     """A menu entry that imports and creates its app on first open."""
 
-    def __init__(self, ctx, module, class_name, name, color, icon):
+    def __init__(self, ctx, entry):
         self.ctx = ctx
-        self.module = module   # e.g. "apps.pong"
-        self.class_name = class_name         # e.g. "PongApp"
-        self.name = name
-        self.color = color
-        self.icon = icon
+        self.module = entry.module          # e.g. "apps.pong"
+        self.class_name = entry.class_name  # e.g. "PongApp"
+        self.name = entry.name
+        self.color = entry.color
+        self.icon = entry.icon
         self.app = None
 
     def available(self):
@@ -48,16 +49,25 @@ class LazyApp:
         pkg = self.module.rpartition(".")[0]
         if pkg.count(".") >= 1:                  # apps.offroad
             purge = pkg
-        for name in [loaded for loaded in sys.modules
-                     if loaded == purge or loaded.startswith(purge + ".")]:
-            del sys.modules[name]
-        parent_name, _, leaf = purge.rpartition(".")
-        parent = sys.modules.get(parent_name)
-        if parent is not None and hasattr(parent, leaf):
-            try:
-                delattr(parent, leaf)
-            except (AttributeError, TypeError):
-                pass
+        forget(purge)
+
+
+def forget(module_name):
+    """Drop a module (and its sub modules) so its RAM can be freed: out of
+    sys.modules, and out of its parent package, which also keeps a
+    reference to it (apps.settime stays alive as the `apps` package's
+    attribute otherwise)."""
+    for name in [loaded for loaded in sys.modules
+                 if loaded == module_name or
+                 loaded.startswith(module_name + ".")]:
+        del sys.modules[name]
+    parent_name, _, leaf = module_name.rpartition(".")
+    parent = sys.modules.get(parent_name)
+    if parent is not None and hasattr(parent, leaf):
+        try:
+            delattr(parent, leaf)
+        except (AttributeError, TypeError):
+            pass
 
 
 def unload_all(items):

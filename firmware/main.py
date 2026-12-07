@@ -47,7 +47,7 @@ def build():
     CountdownApp = _load("apps.countdown", "CountdownApp")
     TimersApp = _load("apps.timers", "TimersApp")
     LazyApp = _load("core.lazy", "LazyApp")
-    from core import ui, icons
+    from apps import catalogue
 
     settings = Settings(config.DEFAULT_SETTINGS)
     encoder = Encoder(config.ENC_CLK, config.ENC_DT, config.ENC_SW,
@@ -70,10 +70,8 @@ def build():
     items = [
         GamesApp(ctx),
         TimersApp(ctx, [pomodoro_app, stopwatch_app, countdown_app]),
-        LazyApp(ctx, "apps.tools", "ToolsApp", "Tools", ui.PURPLE,
-                icons.wrench),
-        LazyApp(ctx, "apps.settings_app", "SettingsApp", "Settings", ui.GREY,
-                icons.gear),
+        LazyApp(ctx, catalogue.TOOLS),
+        LazyApp(ctx, catalogue.SETTINGS),
     ]
     apps.push(ClockApp(ctx, MenuApp(ctx, items)))   # boot to the clock
     return ctx

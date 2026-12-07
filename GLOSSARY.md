@@ -37,3 +37,12 @@ timer in turn when several run (`core.timers.status_line`).
 driven in several (`Truck.advance(dt_s, substeps)`: 4 for you, 2 for the
 ghosts), which add up the lap progress and report the frame's last event
 (a landing grade or OVERHEAT). `Truck.step()` is one raw substep.
+
+**Catalogue entry**: one lazily loaded menu entry (`apps/catalogue.py`):
+module, app class, name, colour and icon, declared once. The menus show it
+before the app's code is loaded (`core.lazy.LazyApp`); the app class takes
+its name, colour and icon from it. _Avoid_: menu item metadata.
+
+**Forget (a module)**: drop a module's code from RAM (`core.lazy.forget`):
+out of `sys.modules` and out of its parent package, which otherwise keeps
+it alive.
