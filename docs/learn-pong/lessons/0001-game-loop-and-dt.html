@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 · The game loop and dt</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+
+<p class="kicker">Learn Pong · Lesson 1</p>
+<h1>The game loop and <code>dt</code></h1>
+<p class="subtitle">Why every moving thing in Pong is multiplied by the time since the last frame.</p>
+
+<div class="win">
+  <span class="label">Your win for this lesson</span>
+  <p>You can read Pong's <code>update(dt)</code> and predict what happens to the ball when the Pico runs slow, or freezes for a moment. ~15 minutes.</p>
+</div>
+
+<h2>1. A game is a loop</h2>
+
+<p>A game doesn't wait for you the way a normal program waits for input. It runs the same few steps over and over, many times a second, whether you touch the knob or not. Each pass is a <b>frame</b>. Robert Nystrom describes the game loop as the pattern at the heart of nearly every game: handle input without waiting for it, update the game, render it, repeat <a href="https://gameprogrammingpatterns.com/game-loop.html">[Nystrom, <i>Game Loop</i>]</a>.</p>
+
+<p>This is the Pico's loop, trimmed to its bones:</p>
+
+<pre><code>last = time.ticks_ms()
+while True:
+    now = time.ticks_ms()
+    <span class="hl">dt = time.ticks_diff(now, last)</span>   # ms since the last frame
+    last = now
+
+    for evt, val in ctx.encoder.poll():  # 1. input
+        ctx.apps.on_event(evt, val)
+    ctx.apps.update(dt)                 # 2. move the world forward by dt
+    ctx.apps.render(display)            # 3. draw it
+
+    frame_ms = 1000 // ctx.apps.top.fps # 16 ms at 60 fps
+    busy = time.ticks_diff(time.ticks_ms(), now)
+    time.sleep_ms(frame_ms - busy)      # 4. rest for what's left</code></pre>
+<p class="src">Simplified from <a href="../../../firmware/main.py"><code>firmware/main.py</code></a> lines 99–133 and <code>step()</code>.</p>
+
+<p>Three things to notice:</p>
+<ul>
+  <li><b>The frame budget.</b> At 60 fps there are <code>1000 // 60 = 16</code> ms per frame. Input, update and drawing must fit inside it; whatever's left over is spent sleeping.</li>
+  <li><b><code>dt</code> is measured, not assumed.</b> The loop asks the clock how long it really has been. <code>ticks_diff</code> is used rather than plain subtraction because the millisecond counter eventually wraps round to zero <a href="https://docs.micropython.org/en/latest/library/time.html">[MicroPython <code>time</code> docs]</a>.</li>
+  <li><b>Apps never measure time themselves.</b> Pong is <i>handed</i> <code>dt</code>. That's what lets the same game code run at any frame rate.</li>
+</ul>
+
+<h2>2. Moving by <code>dt</code></h2>
+
+<div class="math">
+  <span class="label">All the math in this lesson</span>
+  <p><b>distance = speed × time.</b> If a ball goes 240 pixels per second and 0.016 seconds pass, it moves 240 × 0.016 ≈ 4 pixels.</p>
+</div>
+
+<p>Every speed in Pong is stored <i>per second</i>: the ball in pixels per second, the CPU paddle in degrees per second (see <code>LEVELS</code>). <code>dt</code> arrives in milliseconds, so the first thing <code>update</code> does is turn it into seconds:</p>
+
+<pre><code>def update(self, dt):
+    <span class="hl">if dt &gt; 50:
+        dt = 50</span>                 # (section 4)
+    ...
+    dt_s = dt / 1000            # ms → seconds
+
+    step = self._level_params()[CPU_SPEED] * dt_s  # deg/s × s = degrees
+    ...
+    sub_dt = dt_s / 2           # ball: 2 half-steps (lesson 4)
+    for _ in range(2):
+        self.ball_x += self.ball_vel_x * sub_dt    # px/s × s = pixels
+        self.ball_y += self.ball_vel_y * sub_dt</code></pre>
+<p class="src"><a href="../../../firmware/apps/pong.py"><code>firmware/apps/pong.py</code></a>, <code>PongApp.update</code>.</p>
+
+<p>The alternative, and the first thing most people write, is to move a fixed amount <i>per frame</i>: <code>ball_x += 4</code>. That works perfectly… as long as every frame takes exactly the same time. On a Pico that is drawing, collecting garbage and reading a knob, they don't.</p>
+
+<h2>3. See it</h2>
+
+<p>Two balls. The top one moves <b>5 px per frame</b> (which is 300 px/s, if frames come 60 times a second). The bottom one moves <b>300 px/s × dt</b>. At 60 fps they look identical.</p>
+
+<div class="ask">
+  <span class="label">Predict first</span>
+  <p>Before touching anything: if you drag the frame rate to 20 fps, which ball changes speed, and by how much? Then hit the lag-spike button with the cap off: what happens to each ball?</p>
+</div>
+
+<div class="demo">
+  <canvas id="c" width="680" height="210"></canvas>
+  <div class="controls">
+    <label>Frame rate <input id="fps" type="range" min="5" max="60" step="5" value="60"> <b id="fpsv">60</b> fps</label>
+    <button id="spike">Lag spike (400 ms)</button>
+    <label><input id="cap" type="checkbox"> cap dt at 50 ms, like Pong</label>
+  </div>
+  <div class="readout" id="out"></div>
+</div>
+
+<details>
+  <summary>Check your prediction</summary>
+  <p>At 20 fps the <b>per-frame</b> ball drops to 5 × 20 = 100 px/s: a third of its speed. The <b>dt</b> ball still covers 300 px/s; it just moves in bigger, choppier jumps (15 px each).</p>
+  <p>During the lag spike nothing moves at all (no frames happen). Then the per-frame ball carries on as if nothing happened (it lost 400 ms of motion), while the dt ball jumps 120 px in one frame to catch up with real time. The ghost circle shows where it was. That jump is the problem section 4 fixes.</p>
+</details>
+
+<h2>4. When a frame is very late: the cap</h2>
+
+<p>The Pico sometimes stalls: a garbage collection, saving settings to flash, or the first frame after you return to Pong from the menu. If 300 ms passed, the ball at Hard's top speed would move 340 × 0.3 = 102 px <i>in one step</i>. The paddles are only 8 px thick. The ball would pass straight through without ever touching one.</p>
+
+<p>So <code>update</code> starts with <code>if dt &gt; 50: dt = 50</code>. A late frame is treated as if only 50 ms had passed. The game briefly runs in slow motion instead of jumping. Turn on the cap in the demo and press the spike again: the bottom ball now jumps only 15 px.</p>
+
+<p>This is a standard trick. Glenn Fiedler's well-known loop does the same thing, clamping the frame time with <code>if ( frameTime &gt; 0.25 ) frameTime = 0.25;</code> <a href="https://gafferongames.com/post/fix_your_timestep/">[Fiedler, <i>Fix Your Timestep!</i>]</a>.</p>
+
+<div class="aside">
+  <p><b>Aside, for later.</b> Pong uses a <i>variable</i> time step: each update uses whatever <code>dt</code> really was. Nystrom notes that most developers he knows recommend against that, because the result depends on frame timing and isn't repeatable <a href="https://gameprogrammingpatterns.com/game-loop.html">[Nystrom]</a>; the alternative is a <i>fixed</i> step. Pong gets away with variable steps because it's small, caps <code>dt</code>, and splits each step in two. Lesson 4 comes back to this.</p>
+</div>
+
+<h2>5. Why Pong runs at 60 when the dashboard runs at 30</h2>
+
+<pre><code>class PongApp(App):
+    fps = 60   # at 30 a fast ball jumps more than its size: looks double</code></pre>
+
+<p>Do the math from section 2 with Hard's top speed (340 px/s, in <code>LEVELS</code>):</p>
+<table>
+  <tr><th>Frame rate</th><th class="num">Time per frame</th><th class="num">Ball moves per frame</th><th class="num">Ball size</th></tr>
+  <tr><td>30 fps</td><td class="num">33.3 ms</td><td class="num">11.3 px</td><td class="num">9 px</td></tr>
+  <tr><td>60 fps</td><td class="num">16.7 ms</td><td class="num">5.7 px</td><td class="num">9 px</td></tr>
+</table>
+<p>When the ball jumps more than its own width each frame, your eye sees two balls instead of one moving ball. <code>dt</code> keeps the <i>speed</i> right at any frame rate; the frame rate decides how <i>smooth</i> it looks.</p>
+
+<h2>6. Practise</h2>
+<p>Answer from memory first; scroll back only after you've committed to an answer.</p>
+<div id="quiz" class="quiz"></div>
+
+<h2>7. Try it on the Pico</h2>
+<div class="task">
+  <span class="label">Real-world step</span>
+  <ol>
+    <li>In <code>firmware/config.py</code> set <code>DEBUG_PERF = True</code> and upload it the way you usually do.</li>
+    <li>Open the USB serial console, start Pong and play a rally. Every 2 s it prints <code>perf app=Pong avg=…ms max=…ms</code>: how long the busy part of each frame took.</li>
+    <li>Compare <code>avg</code> and <code>max</code> with the 16 ms budget. Is there room to spare? Does <code>max</code> ever go over 50 ms, where the cap would kick in?</li>
+    <li>Tell me your numbers. (Set the flag back to <code>False</code> afterwards.)</li>
+  </ol>
+</div>
+
+<div class="ask">
+  <span class="label">Questions?</span>
+  <p>Ask me anything that's unclear, back in Claude Code: "why is <code>ticks_diff</code> needed?", "what if I removed the cap?", "how would a fixed time step look here?". I'm your teacher for this course.</p>
+</div>
+
+<h3>Primary source</h3>
+<p>Read <a href="https://gameprogrammingpatterns.com/game-loop.html">"Game Loop" in <i>Game Programming Patterns</i></a> by Robert Nystrom (free online, ~20 min). It covers the same ideas in more depth, including the fixed time step that we'll compare with Pong's approach in lesson 4.</p>
+
+<p>Reference sheets: <a href="../reference/game-loop.html">Game loop cheat sheet</a> · <a href="../reference/glossary.html">Glossary</a></p>
+
+<nav class="course">
+  <span>← Start of course</span>
+  <span>Lesson 2: Game states (coming next)</span>
+</nav>
+
+</main>
+
+<script src="../assets/loop-sim.js"></script>
+<script src="../assets/quiz.js"></script>
+<script>
+// ---------- demo ----------
+(function () {
+  const cv = document.getElementById("c"), g = cv.getContext("2d");
+  const W = cv.width, R = 8, L = 12 + R, Rt = W - 12 - R, SPEED = 300;
+  const lanes = [
+    { name: "5 px per frame", y: 65, x: L, dir: 1, prev: L, dist: 0, color: "#e8e8e8" },
+    { name: "300 px/s × dt",  y: 160, x: L, dir: 1, prev: L, dist: 0, color: "#22d3ee" },
+  ];
+  const fpsIn = document.getElementById("fps"), capIn = document.getElementById("cap");
+  const out = document.getElementById("out");
+  let win = 0, lastDt = 0, jump = 0, shown = ["", ""];
+
+  function move(l, d) {
+    l.prev = l.x;
+    l.x += d * l.dir;
+    l.dist += d;
+    if (l.x > Rt) { l.x = 2 * Rt - l.x; l.dir = -1; }
+    if (l.x < L)  { l.x = 2 * L - l.x;  l.dir = 1; }
+  }
+
+  function frame(dt) {
+    lastDt = dt;
+    let d = dt;
+    if (capIn.checked && d > 50) d = 50;
+    move(lanes[0], 5);
+    move(lanes[1], SPEED * d / 1000);
+    jump = Math.abs(SPEED * d / 1000);
+    win += dt;
+    if (win >= 1000) {
+      shown = lanes.map(l => Math.round(l.dist * 1000 / win) + " px/s");
+      lanes.forEach(l => (l.dist = 0));
+      win = 0;
+    }
+    draw();
+  }
+
+  function draw() {
+    g.fillStyle = "#111"; g.fillRect(0, 0, W, cv.height);
+    g.fillStyle = "#444"; g.fillRect(4, 0, 4, cv.height); g.fillRect(W - 8, 0, 4, cv.height);
+    g.font = "13px Segoe UI, sans-serif";
+    lanes.forEach((l, i) => {
+      g.fillStyle = "#888"; g.fillText(l.name + "   measured: " + (shown[i] || "…"), 16, l.y - 28);
+      if (i === 1 && jump > 2 * R) {           // ghost where it was
+        g.strokeStyle = "#f87171"; g.lineWidth = 2;
+        g.beginPath(); g.arc(l.prev, l.y, R, 0, 7); g.stroke();
+      }
+      g.fillStyle = l.color;
+      g.beginPath(); g.arc(l.x, l.y, R, 0, 7); g.fill();
+    });
+    out.textContent =
+      "last dt: " + lastDt.toFixed(1) + " ms" +
+      "    dt ball moved: " + jump.toFixed(1) + " px this frame" +
+      (jump > 2 * R ? "  ← bigger than the ball!" : "");
+  }
+
+  const sim = new LoopSim({ fps: 60, onFrame: frame });
+  fpsIn.oninput = () => { sim.fps = +fpsIn.value; document.getElementById("fpsv").textContent = fpsIn.value; };
+  document.getElementById("spike").onclick = () => sim.spike(400);
+  sim.start();
+})();
+
+// ---------- quiz ----------
+Quiz.mount(document.getElementById("quiz"), [
+  { q: "Pong runs at 60 fps. A frame took 16 ms and the ball's <code>ball_vel_x</code> is 240 px/s. How far does the ball move in x during this frame?",
+    options: ["about 16 pixels", "about 4 pixels", "about 240 pixels", "about 2 pixels"],
+    answer: 1,
+    why: "240 px/s × 0.016 s ≈ 3.8 px. (Each of the two half-steps moves about 2 px, but the frame as a whole moves about 4.)" },
+  { q: "A game moves its ball a fixed 5 px every frame, tuned for 60 fps. The device gets busy and only manages 30 fps. What does the player see?",
+    options: ["the ball moves faster", "the ball moves normally", "the ball moves slower", "the ball stops moving"],
+    answer: 2,
+    why: "Per-frame movement ties speed to frame rate: 5 × 30 = 150 px/s instead of 300. With speed × dt, 30 frames of 33 ms still add up to 300 px." },
+  { q: "Why does <code>PongApp.update</code> start with <code>if dt &gt; 50: dt = 50</code>?",
+    options: ["to keep the frame rate steady", "because the screen needs 50 ms", "to save battery between slow frames", "so late frames don't teleport balls"],
+    answer: 3,
+    why: "After a stall, a huge dt would move the ball further than a paddle is thick in one step, so it would pass through. Capped, the game runs slow for a moment instead." },
+  { q: "The dashboard runs at 30 fps, but Pong sets <code>fps = 60</code>. Why?",
+    options: ["the encoder needs faster polling", "a fast ball looked doubled", "the CPU player thinks faster", "the screen refreshes at 60"],
+    answer: 1,
+    why: "At 340 px/s and 30 fps the ball jumps ~11 px per frame, more than its own size, so the eye sees two balls. dt keeps the speed right; fps decides the smoothness." },
+  { q: "Where is <code>dt</code> measured?",
+    options: ["in the display driver", "in the encoder driver", "in PongApp's update method", "in main.py's while loop"],
+    answer: 3,
+    why: "main.py does <code>dt = ticks_diff(now, last)</code> once per frame and hands it to the top app. Apps are told the time; they never measure it." },
+  { q: "<code>ball_vel_x</code> is in pixels per second and <code>dt</code> is in milliseconds. Which line moves the ball correctly?",
+    options: ["<code>ball_x += ball_vel_x * dt</code>", "<code>ball_x += ball_vel_x * dt / 1000</code>", "<code>ball_x += ball_vel_x / dt</code>", "<code>ball_x += ball_vel_x * 1000 / dt</code>"],
+    answer: 1,
+    why: "Convert ms to seconds first (Pong's <code>dt_s = dt / 1000</code>); then px/s × s = px. Without the /1000 the ball would go 1000× too far." },
+]);
+</script>
+</body>
+</html>

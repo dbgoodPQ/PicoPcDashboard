@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glossary · Learn Pong</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body class="ref">
+<main>
+<p class="kicker">Learn Pong · Reference</p>
+<h1>Glossary</h1>
+<p class="subtitle">The words this course uses for game-programming ideas, one meaning each. Every lesson sticks to these. Terms are confirmed once you've used them correctly (in a quiz or in conversation); <i>pending</i> ones are new.</p>
+
+<h2>The loop (lesson 1, confirmed)</h2>
+<dl class="gloss">
+  <dt>Game loop</dt>
+  <dd>The endless cycle of input → update → render → sleep that runs a game. In this project: the <code>while True</code> in <code>firmware/main.py</code>.
+  <div class="avoid">Avoid: main loop (fine in general, but say "game loop" here), tick loop</div></dd>
+
+  <dt>Frame</dt>
+  <dd>One pass of the game loop.
+  <div class="avoid">Avoid: tick</div></dd>
+
+  <dt>Frame rate (fps)</dt>
+  <dd>How many frames run per second. Set per app with <code>fps</code>; the dashboard default is <code>config.FPS = 30</code>.</dd>
+
+  <dt>Frame budget</dt>
+  <dd>The time one frame may take at a given frame rate: <code>1000 // fps</code> ms (16 ms at 60 fps).</dd>
+
+  <dt><code>dt</code></dt>
+  <dd>The measured time since the previous frame, in milliseconds. Every speed is multiplied by it.
+  <div class="avoid">Avoid: delta, elapsed, tick time</div></dd>
+
+  <dt>Update</dt>
+  <dd>The step that moves the game world forward by <code>dt</code> (<code>update(dt)</code>). It changes numbers and draws nothing.</dd>
+
+  <dt>Render</dt>
+  <dd>The step that draws the current state of the world to the screen (<code>render(display)</code>). It changes nothing in the game.
+  <div class="avoid">Avoid: draw (Pong uses <code>_draw_*</code> for the helpers render calls)</div></dd>
+
+  <dt><code>dt</code> cap</dt>
+  <dd>An upper limit on <code>dt</code> (50 ms in Pong) so a stall slows the game down for a moment instead of making things jump.
+  <div class="avoid">Avoid: clamp (correct, but the course says cap)</div></dd>
+
+  <dt>Variable / fixed time step</dt>
+  <dd>Variable: each update uses the real <code>dt</code> (Pong). Fixed: each update uses the same step size, run as many times as real time requires.</dd>
+</dl>
+</main>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cheat sheet · Game loop and dt</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body class="ref">
+<main>
+<p class="kicker">Learn Pong · Reference</p>
+<h1>Game loop &amp; <code>dt</code></h1>
+<p class="subtitle">From <a href="../lessons/0001-game-loop-and-dt.html">Lesson 1</a>. See also the <a href="../reference/glossary.html">glossary</a>.</p>
+
+<h2>The loop (firmware/main.py)</h2>
+<pre><code>while True:
+    now = ticks_ms(); dt = ticks_diff(now, last); last = now
+    input  → apps.on_event(evt, val)
+    update → apps.update(dt)        # move the world forward by dt
+    render → apps.render(display)   # draw it
+    sleep_ms(1000 // fps - busy)    # spend the rest of the frame budget</code></pre>
+
+<h2>The one formula</h2>
+<pre><code>s = dt / 1000              # ms → seconds
+position += speed * s      # speed is per second, always</code></pre>
+
+<h2>Frame budgets</h2>
+<table>
+  <tr><th>fps</th><th class="num">ms per frame</th><th>Used by</th></tr>
+  <tr><td>30</td><td class="num">33</td><td><code>config.FPS</code>: the rest of the dashboard</td></tr>
+  <tr><td>60</td><td class="num">16</td><td><code>PongApp.fps</code></td></tr>
+</table>
+
+<h2>Pixels moved per frame (= speed ÷ fps)</h2>
+<table>
+  <tr><th>Ball speed</th><th>Where in Pong</th><th class="num">at 30 fps</th><th class="num">at 60 fps</th></tr>
+  <tr><td>100 px/s</td><td>Easy start speed</td><td class="num">3.3</td><td class="num">1.7</td></tr>
+  <tr><td>240 px/s</td><td>Easy top speed</td><td class="num">8.0</td><td class="num">4.0</td></tr>
+  <tr><td>340 px/s</td><td>Hard top speed</td><td class="num">11.3</td><td class="num">5.7</td></tr>
+</table>
+<p>Rule of thumb: keep the per-frame jump below the object's own size (Pong's ball is 9 px across) or it looks doubled and can skip through thin things.</p>
+
+<h2>Per frame vs <code>× dt</code></h2>
+<table>
+  <tr><th></th><th><code>x += 5</code> (per frame)</th><th><code>x += 300 * s</code> (× dt)</th></tr>
+  <tr><td>Frames slow down</td><td>game slows down</td><td>same speed, choppier</td></tr>
+  <tr><td>Lag spike</td><td>loses the time</td><td>one big jump (cap it!)</td></tr>
+</table>
+
+<h2>The cap</h2>
+<pre><code>if dt &gt; 50:
+    dt = 50    # a stall becomes a brief slow-motion, not a teleport</code></pre>
+<p>Same idea as Fiedler's <code>if (frameTime &gt; 0.25) frameTime = 0.25;</code> (<a href="https://gafferongames.com/post/fix_your_timestep/">Fix Your Timestep!</a>).</p>
+
+<h2>Variable vs fixed time step</h2>
+<table>
+  <tr><th></th><th>Variable (Pong)</th><th>Fixed (<a href="https://gameprogrammingpatterns.com/game-loop.html">Nystrom</a>, Fiedler)</th></tr>
+  <tr><td>Each update uses</td><td>the real <code>dt</code></td><td>the same small step, repeated as needed</td></tr>
+  <tr><td>Pros</td><td>simple</td><td>repeatable, stable physics</td></tr>
+  <tr><td>Cons</td><td>results depend on timing</td><td>more code (accumulator, interpolation)</td></tr>
+</table>
+<p>Covered properly in lesson 4.</p>
+</main>
+</body>
+</html>
