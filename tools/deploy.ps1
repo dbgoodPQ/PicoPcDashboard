@@ -132,6 +132,9 @@ for d in ('core', 'drivers', 'apps'):
     else {
         mpremote connect $Port cp -r core drivers apps : + cp main.py config.py :
     }
+    # the new firmware boots once with the old main.py before the copy;
+    # a crash there is not one of this version: forget it
+    mpremote connect $Port exec "import os; 'error.log' in os.listdir() and os.remove('error.log')"
     # the time is taken right before it is sent (copying can take a while)
     mpremote connect $Port exec (Get-SetTimeCode) + reset
 }
