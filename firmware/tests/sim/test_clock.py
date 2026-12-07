@@ -1,17 +1,15 @@
 """Clock: DS3231 driver (BCD registers on a fake I2C bus), core.rtc with and
-without the module, date helpers, the clock face and the Set time screen.
+without the module, date helpers; then on the simulated device the clock
+face and the Set time screen (from Settings).
 Run: python firmware/tests/sim/test_clock.py
 """
 
 import _stubs
 from _stubs import check, advance
+from device import Device
 
-_stubs.temp_settings_file()
-import config                                  # noqa: E402
-from core.app import AppManager                # noqa: E402
-from core.events import ROTATE, CLICK, LONG    # noqa: E402
-from core.settings import Settings            # noqa: E402
-from core import rtc                           # noqa: E402
+device = Device()
+from core import rtc                           # noqa: E402  (after the device)
 from drivers import ds3231                     # noqa: E402
 
 I2C = _stubs.I2C
@@ -87,97 +85,58 @@ rtc.set_now(2026, 12, 4, 22, 0, 0)
 check(clock.now()[3] == 22, "set_now (deploy) sets the Pico too")
 
 
-class Ctx:
-    pass
-
-
-ctx = Ctx()
-ctx.settings = Settings(config.DEFAULT_SETTINGS)
-ctx.apps = AppManager()
-ctx.timers = []
-ctx.clock = clock
-
-
-class Home:
-    name = "Home"
-
-    def enter(self):
-        pass
-
-    def exit(self):
-        pass
-
-    def on_event(self, evt, val):
-        pass
-
+device.ctx.clock = clock           # (the one with the fake DS3231)
 
 print("clock face")
-from apps.clock import ClockApp               # noqa: E402
-from apps.menu import MenuApp                 # noqa: E402
-menu = MenuApp(ctx, [])
-face = ClockApp(ctx, menu)
-ctx.apps.push(face)
+face = device.clock
 key = face.frame_key()
-face.draw(_stubs.FrameBuffer())
-advance(1000)
+device.run(1000)
 check(face.frame_key() != key, "frame key changes every second")
-face.on_event(CLICK, 0)
-check(ctx.apps.top is menu, "click opens the menu")
-ctx.apps.pop()
+device.click()
+check(device.top is face.menu, "click opens the menu")
+device.hold()
+
+print("settings: Set time item")
+clock.set((2024, 1, 31, 23, 59, 30))
+device.open("Settings")
+settings_screen = device.top
+check(settings_screen.items[settings_screen.selected][0] == "Set time",
+      "first item: Set time")
+device.click()
+check(device.top.name == "Set time", "click opens Set time")
 
 print("set time")
-from apps.settime import SetTimeApp           # noqa: E402
-clock.set((2024, 1, 31, 23, 59, 30))
-set_time = SetTimeApp(ctx)
-ctx.apps.push(set_time)
+set_time = device.top
 check(set_time.values == [23, 59, 31, 1, 2024], "starts from the current time")
-
-
-def turn(clicks):
-    set_time.on_event(ROTATE, clicks)
-
-
+turn = device.turn
 turn(1)
 check(set_time.values[0] == 0, "hour wraps 23 -> 0")
-set_time.on_event(CLICK, 0)
+device.click()
 turn(-60)
 check(set_time.values[1] == 59, "minutes wrap")
-set_time.on_event(CLICK, 0)
+device.click()
 turn(1)
 check(set_time.values[2] == 1, "day wraps 31 -> 1 in January")
 turn(-1)
-set_time.on_event(CLICK, 0)
+device.click()
 turn(1)
 check(set_time.values[3] == 2 and set_time.values[2] == 29,
       "Feb 2024: day 31 clamped to 29")
-set_time.on_event(CLICK, 0)
+device.click()
 turn(1)
 check(set_time.values[4] == 2025 and set_time.values[2] == 28,
       "2025: Feb 29 -> 28")
 turn(-10)
 check(set_time.values[4] == 2024, "year stops at 2024")
-set_time.draw(_stubs.FrameBuffer())
-set_time.on_event(CLICK, 0)
-check(ctx.apps.top is face, "last click saves and closes")
+device.click()
+check(device.top is settings_screen, "last click saves and closes")
 check(clock.now()[:5] == (2024, 2, 28, 0, 59) and clock.now()[5] == 0,
       "saved, seconds at 0: %s" % (clock.now(),))
 
-set_time = SetTimeApp(ctx)
-ctx.apps.push(set_time)
+device.click()
 turn(5)
-set_time.on_event(LONG, 0)
-check(ctx.apps.top is face and clock.now()[3] == 0, "long press cancels")
-
-print("settings: Set time item")
-from apps.settings_app import SettingsApp      # noqa: E402
-settings_screen = SettingsApp(ctx)
-ctx.apps.push(settings_screen)
-check(settings_screen.items[settings_screen.selected][0] == "Set time",
-      "first item: Set time")
-settings_screen.draw(_stubs.FrameBuffer())
-settings_screen.on_event(CLICK, 0)
-check(ctx.apps.top.name == "Set time", "click opens Set time")
-ctx.apps.top.on_event(LONG, 0)
-check(ctx.apps.top is settings_screen, "cancel: back to Settings")
+device.hold()
+check(device.top is settings_screen and clock.now()[3] == 0,
+      "long press cancels: back to Settings")
 
 print("CLOCK OK")

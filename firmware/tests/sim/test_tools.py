@@ -1,5 +1,6 @@
-"""Tools odds: the real Dice, Coin and Pick tools, driven with a fast fake
-clock, give fair results. Chi-square tests (fixed seed, so they never fail
+"""Tools odds: the real Dice, Coin and Pick tools, on the simulated
+device's context and clock (updated directly, for speed), give fair
+results. Chi-square tests (fixed seed, so they never fail
 by bad luck) check that every face / side / number comes up equally often,
 including Pick 1-2; that Pick stays within 1..N at both ends of its range;
 and, with 2, 3 and 4 dice, that every die is fair, the first two dice are
@@ -8,10 +9,11 @@ independent and the totals follow the exact odds (7 is 1 in 6 with 2 dice,
 
 import random
 
-import _stubs                                # noqa: F401  (stubs)
-from _stubs import check
+from _stubs import check, advance
+from device import Device
 
-import apps.tools as tools                   # noqa: E402
+device = Device()
+import apps.tools as tools                   # noqa: E402  (after the device)
 from core.events import CLICK                # noqa: E402
 
 # chi-square value only a fair source exceeds 1 time in 1000, by degrees
@@ -19,23 +21,15 @@ from core.events import CLICK                # noqa: E402
 CHI2_999 = {1: 10.83, 5: 20.52, 10: 29.59, 13: 34.53, 15: 37.70,
             17: 40.79, 19: 43.82, 20: 45.31, 35: 66.62}
 
-clock_ms = [0]
-tools._now = lambda: clock_ms[0]
-tools._since = lambda start: clock_ms[0] - start
-
-
-class Ctx:
-    pass
-
 
 def run_until(app, done):
     while not done():
-        clock_ms[0] += 20
+        advance(20)
         app.update(20)
 
 
 def roll(dice):
-    app = tools.DiceTool(Ctx())
+    app = tools.DiceTool(device.ctx)
     app.count = dice
     app.faces = [1] * dice
     app.on_event(CLICK, 0)
@@ -44,14 +38,14 @@ def roll(dice):
 
 
 def flip():
-    app = tools.CoinTool(Ctx())
+    app = tools.CoinTool(device.ctx)
     app.on_event(CLICK, 0)
     run_until(app, lambda: app.flip_start is None)
     return app.result
 
 
 def picker(maximum):
-    app = tools.PickTool(Ctx())
+    app = tools.PickTool(device.ctx)
     app.maximum = maximum
 
     def pick():

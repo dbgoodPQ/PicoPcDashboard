@@ -62,8 +62,9 @@ class Device:
         return self.apps.top
 
     # ---- like a person
+    # (each input, like on the Pico, is read by the next frame: 33 ms)
     def turn(self, clicks):
-        """Turn the knob (+ clockwise), then one frame."""
+        """Turn the knob (+ clockwise)."""
         from core.events import ROTATE
         self._press(ROTATE, clicks)
 
@@ -81,10 +82,13 @@ class Device:
         self.run(FRAME_MS)
 
     def run(self, ms, step=FRAME_MS):
-        """Let `ms` pass, one main loop step every `step` ms."""
-        for _ in range(ms // step):
-            advance(step)
-            self._main.step(self.ctx, step)
+        """Let exactly `ms` pass, one main loop step every `step` ms (the
+        last one shorter if needed)."""
+        while ms > 0:
+            dt = min(step, ms)
+            advance(dt)
+            self._main.step(self.ctx, dt)
+            ms -= dt
 
     def open(self, *names):
         """From the clock (or the menu on screen) into each named menu

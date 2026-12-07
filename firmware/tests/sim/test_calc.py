@@ -4,28 +4,12 @@ the keypad cursor and going back."""
 
 import _stubs
 from _stubs import check
+from device import Device
 
-_stubs.temp_settings_file()
-import config                                # noqa: E402  (after the stubs)
-from core.settings import Settings           # noqa: E402
-from core.events import CLICK, ROTATE, LONG  # noqa: E402
-import apps.calc as calc                     # noqa: E402
+device = Device()
+import apps.calc as calc                     # noqa: E402  (after the device)
 
-
-class Apps:
-    popped = 0
-
-    def pop(self):
-        Apps.popped += 1
-
-
-class Ctx:
-    pass
-
-
-ctx = Ctx()
-ctx.settings = Settings(config.DEFAULT_SETTINGS)
-ctx.apps = Apps()
+ctx = device.ctx
 
 
 def keys(tool, seq):
@@ -110,28 +94,29 @@ keys(tool, "4 + 6 = M+")
 check(tool.memory == (10, 0), "M+ on a result")
 
 print("keypad")
-tool = calc.CalcTool(ctx)
+device.open("Tools", "Calc")
+tool = device.top
 check(calc.KEYS[tool.selected] == "7", "the cursor starts on 7")
-tool.on_event(ROTATE, 1)
+device.turn(1)
 check(calc.KEYS[tool.selected] == "8", "clockwise: to the right")
-tool.on_event(ROTATE, 3)
+device.turn(3)
 check(calc.KEYS[tool.selected] == "4", "...past the row end: the next row")
-tool.on_event(ROTATE, -1)
+device.turn(-1)
 check(calc.KEYS[tool.selected] == "/", "counter-clockwise: back")
 tool.selected = calc.KEYS.index("+")
-tool.on_event(ROTATE, 1)
+device.turn(1)
 check(calc.KEYS[tool.selected] == "=", "after +: the = key at the bottom")
-tool.on_event(ROTATE, 1)
+device.turn(1)
 check(tool.selected == 0, "past it: back to the first key")
-tool.on_event(ROTATE, -1)
-tool.on_event(CLICK, 0)
+device.turn(-1)
+device.click()
 check(calc.KEYS[tool.selected] == "=" and tool.display() == "0",
       "= can be pressed")
 tool.selected = calc.KEYS.index("9")
-tool.on_event(CLICK, 0)
+device.click()
 check(tool.display() == "9", "click presses the key")
-tool.on_event(LONG, 0)
-check(Apps.popped == 1, "long press: back to Tools")
+device.hold()
+check(device.top.name == "Tools", "long press: back to Tools")
 out, gaps, labels = 0.0, [], True
 for row in range(calc.ROWS):
     y0 = calc.row_y(row)
