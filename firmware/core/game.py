@@ -48,6 +48,11 @@ class GameApp(App):
         self.state = PAUSED
         self._needs_full_redraw = True
 
+    def redraw(self):
+        """Draw the whole screen again on the next frame (without pausing,
+        unlike enter())."""
+        self._needs_full_redraw = True
+
     def resume(self):
         """Back to the state the game was paused in."""
         self.state = self._resume_state

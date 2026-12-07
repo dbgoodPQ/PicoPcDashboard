@@ -270,7 +270,7 @@ full = display.full
 game.wave_ms, game.to_spawn = 0, 0
 rock_at(game, 0, 80, speed=20)
 rock_at(game, 180, 80, speed=20)
-game._needs_full_redraw = True
+game.redraw()
 game.render(display)
 display.rects = 0
 game.update(FRAME)
@@ -306,7 +306,7 @@ game._draw_hud(fb)
 check(str(score) in fb.texts, "the HUD shows the score")
 for state in (asteroids.READY, asteroids.PAUSED, asteroids.OVER):
     game.state = state
-    game._needs_full_redraw = True
+    game.redraw()
     game.render(display)
 
 print("ASTEROIDS OK")

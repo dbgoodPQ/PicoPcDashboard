@@ -174,6 +174,53 @@ class Display:
         self.rects += 1
 
 
+def use_pixels():
+    """Switch framebuf to the real drawing of tests/sim/pixels.py (call it
+    before core.ui is imported)."""
+    import pixels
+    framebuf_mod.FrameBuffer = pixels.FrameBuffer
+    framebuf_mod.MONO_HLSB = pixels.MONO_HLSB
+    framebuf_mod.RGB565 = pixels.RGB565
+
+
+class PixelDisplay:
+    """A 240x240 display that keeps two pictures: `fb`, what the app drew,
+    and `panel`, what reached the screen through show() / show_rect() (with
+    the driver's clipping). Needs use_pixels()."""
+
+    WIDTH = HEIGHT = 240
+
+    def __init__(self):
+        import pixels
+        size = self.WIDTH * self.HEIGHT
+        self.buffer = bytearray(size * 2)
+        self.fb = pixels.FrameBuffer(self.buffer, self.WIDTH, self.HEIGHT,
+                                     pixels.RGB565)
+        self.panel = bytearray(size * 2)
+        self.full = 0
+        self.rects = 0
+
+    def show(self):
+        self.full += 1
+        self.panel[:] = self.buffer
+
+    def show_rect(self, x, y, w, h):
+        self.rects += 1
+        if x < 0:
+            w += x
+            x = 0
+        if y < 0:
+            h += y
+            y = 0
+        w = min(w, self.WIDTH - x)
+        h = min(h, self.HEIGHT - y)
+        if w <= 0 or h <= 0:
+            return
+        for row in range(y, y + h):
+            start = (row * self.WIDTH + x) * 2
+            self.panel[start:start + w * 2] = self.buffer[start:start + w * 2]
+
+
 def temp_settings_file():
     """Point core.settings at a throwaway file (tests never touch real
     data)."""

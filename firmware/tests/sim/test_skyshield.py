@@ -452,10 +452,10 @@ check(display.rects - rects_before >= 3,
       "a destroyed missile pushes its whole trail")
 for state in (skyshield.READY, skyshield.PAUSED, skyshield.WAVE_END):
     game.state = state
-    game._needs_full_redraw = True
+    game.redraw()
     game.render(display)
 game.state, game.timer = skyshield.OVER, 0
-game._needs_full_redraw = True
+game.redraw()
 game.render(display)
 
 print("SKYSHIELD OK")
