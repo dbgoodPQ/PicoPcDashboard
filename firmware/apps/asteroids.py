@@ -323,9 +323,9 @@ class AsteroidsApp(GameApp):
     def _draw_all(self, fb):
         fb.fill(0)
         state = self.state
-        for rock in self.rocks:
-            self._draw_rock(fb, rock)
         if state == READY:
+            for rock in self.rocks:
+                self._draw_rock(fb, rock)
             draw_band(fb, 70)
             ui.text(fb, "ASTEROID", CX, CY - 22, COLOR, 2)
             ui.text(fb, "RING", CX, CY - 2, COLOR, 2)
@@ -335,19 +335,25 @@ class AsteroidsApp(GameApp):
             return
         self._hud_key = self._hud_values()
         self._draw_hud(fb)
-        if self.shock_ms > 0:
-            ui.circle(fb, CX, CY, SHOCK_R, SHOCK_COLOR, False)
+        self._draw_play(fb)
         if state == OVER:
             result = "score %d  wave %d" % (self.score, self.wave)
             self.draw_game_over(fb, result, self._best_score())
-            return
+        elif state == PAUSED:
+            self.draw_paused(fb)
+
+    def _draw_play(self, fb):
+        """Above the HUD, in the same order for full and partial redraws:
+        the WAVE banner, the shock ring, the rocks, the shots, the ship."""
+        if self.wave_ms > 0 and self.state == PLAY:
+            self._draw_banner(fb)
+        if self.shock_ms > 0:
+            ui.circle(fb, CX, CY, SHOCK_R, SHOCK_COLOR, False)
+        for rock in self.rocks:
+            self._draw_rock(fb, rock)
         for shot in self.shots:
             self._draw_shot(fb, shot)
         self._draw_ship(fb)
-        if state == PAUSED:
-            self.draw_paused(fb)
-        elif self.wave_ms > 0:
-            self._draw_banner(fb)
 
     def _draw_banner(self, fb):
         ui.text(fb, "WAVE %d" % self.wave, CX, BANNER_Y, ui.WHITE, 2)
@@ -378,13 +384,7 @@ class AsteroidsApp(GameApp):
         if hud_changed:                 # 2. the HUD, if touched / changed
             self._hud_key = key
             self._draw_hud(fb)
-        if self.wave_ms > 0:            # (under the rocks, like the HUD)
-            self._draw_banner(fb)
-        for rock in self.rocks:            # 3. draw it all again
-            self._draw_rock(fb, rock)
-        for shot in self.shots:
-            self._draw_shot(fb, shot)
-        self._draw_ship(fb)
+        self._draw_play(fb)             # 3. draw it all again
         new_rects = self._current_rects()
         for x, y, w, h in old_rects + new_rects:   # 4. push only those
             display.show_rect(x, y, w, h)
