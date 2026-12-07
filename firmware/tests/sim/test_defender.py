@@ -10,38 +10,16 @@ import random
 
 import _stubs
 from _stubs import check
+from device import Device
 
-import apps.defender as defender          # noqa: E402
+device = Device()
+device.open("Games")                         # the games open from here
+import apps.defender as defender          # noqa: E402  (after the device)
 from core.events import CLICK, ROTATE   # noqa: E402
 
 
-class Settings:
-    def __init__(self):
-        self.data = {"defender_best": 0}
-
-    def get(self, key):
-        return self.data[key]
-
-    def set(self, key, value):
-        self.data[key] = value
-
-    def save(self):
-        pass
-
-
-class Apps:
-    def pop(self):
-        pass
-
-
-class Ctx:
-    def __init__(self):
-        self.settings = Settings()
-        self.apps = Apps()
-
-
 def play(aim, max_level=7, max_frames=200000):
-    game = defender.DefenderApp(Ctx())
+    game = device.start(defender.DefenderApp)
     display = _stubs.Display()
     game.render(display)
     game.on_event(CLICK, 0)
@@ -72,7 +50,7 @@ check(game.state == defender.OVER, "loses all lives (score %d)" % game.score)
 check(game.ctx.settings.get("defender_best") == game.score, "best score saved")
 
 print("late swing")
-game = defender.DefenderApp(Ctx())
+game = device.start(defender.DefenderApp)
 game.on_event(CLICK, 0)
 game.on_event(CLICK, 0)
 game.paddle_angle = 130.0               # 40 degrees away from the ball
@@ -90,7 +68,7 @@ for frame in range(30):
         break
 check(bounced, "paddle swung in late still bounces the ball")
 print("lives")
-game = defender.DefenderApp(Ctx())
+game = device.start(defender.DefenderApp)
 game.on_event(CLICK, 0)
 for lives, want in ((1, 2), (3, 3)):
     game.lives = lives

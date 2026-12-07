@@ -8,37 +8,24 @@ import random
 
 import _stubs
 from _stubs import check
+from device import Device
 
-_stubs.temp_settings_file()
-import config                                # noqa: E402  (after the stubs)
-from core.settings import Settings           # noqa: E402
+device = Device()
+device.open("Games")                         # the games open from here
 from core.events import CLICK, ROTATE, LONG  # noqa: E402
 import apps.skyshield as skyshield           # noqa: E402
 
 FRAME = 33
 
 
-class Apps:
-    popped = 0
-
-    def pop(self):
-        Apps.popped += 1
-
-
-class Ctx:
-    pass
-
-
-ctx = Ctx()
-ctx.settings = Settings(config.DEFAULT_SETTINGS)
-ctx.apps = Apps()
+ctx = device.ctx
 display = _stubs.Display()
 
 
 def new_game(quiet=True):
     """A game in play; quiet: no missiles coming by themselves."""
     random.seed(1)
-    game = skyshield.SkyShieldApp(ctx)
+    game = device.start(skyshield.SkyShieldApp)
     game.on_event(CLICK, 0)
     if quiet:
         game.to_spawn = 0
@@ -62,7 +49,7 @@ def add_missile(game, x, y, target=0, speed=0.0):
 
 # ---- start, crosshair ----
 print("start")
-game = skyshield.SkyShieldApp(ctx)
+game = device.start(skyshield.SkyShieldApp)
 game.render(display)
 check(game.state == skyshield.READY, "starts on the title screen")
 game.on_event(CLICK, 0)
@@ -407,7 +394,7 @@ print("pause")
 game = new_game(False)
 run(game, 3000)
 game.on_event(LONG, 0)
-check(Apps.popped == 1, "long press: back to the Games ring")
+check(device.top.name == "Games", "long press: back to the Games ring")
 game.enter()
 check(game.state == skyshield.PAUSED, "...the game pauses")
 pos = [(missile.x, missile.y) for missile in game.missiles]

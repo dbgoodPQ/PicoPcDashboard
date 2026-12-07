@@ -14,12 +14,11 @@ import random
 import sys
 from math import comb
 
-import _stubs
 from _stubs import check
+from device import Device
 
-_stubs.temp_settings_file()
-import config                                # noqa: E402  (after the stubs)
-from core.settings import Settings           # noqa: E402
+device = Device()
+device.open("Games")                         # the games open from here
 from core.events import ROTATE               # noqa: E402
 import apps.pong as pong                     # noqa: E402
 
@@ -33,15 +32,9 @@ CPU_MISS = (0.04, 0.05, 0.03)       # wanted CPU misses (Easy, Normal, Hard)
 PLAYER_MISS = (0.03, 0.052, 0.06)   # the recorded player's misses
 
 
-class Ctx:
-    pass
-
-
 def new_game(level):
-    ctx = Ctx()
-    ctx.settings = Settings(config.DEFAULT_SETTINGS)
-    ctx.settings.set("pong_level", level)
-    return pong.PongApp(ctx)
+    device.ctx.settings.set("pong_level", level)
+    return device.start(pong.PongApp)
 
 
 def play(level, shots=400, seed=1):

@@ -55,6 +55,7 @@ class Device:
         ctx.apply_settings()
         self.apps = ctx.apps
         self.clock = ctx.apps.top          # the home screen
+        self._started = None
 
     @property
     def top(self):
@@ -110,8 +111,14 @@ class Device:
             check(self.top.name == name, "opened " + name)
 
     def start(self, app_class):
-        """An app pushed on the real app stack (for a test that sets up its
-        own situation); returns it."""
+        """An app opened on the real app stack (for a test that sets up its
+        own situation); returns it. It takes the place of the app the last
+        start() opened, if that one is still on screen (one game at a time
+        above the menu, however many a test makes)."""
         app = app_class(self.ctx)
-        self.apps.push(app)
+        if self._started is not None and self.top is self._started:
+            self.apps.replace(app)
+        else:
+            self.apps.push(app)
+        self._started = app
         return app

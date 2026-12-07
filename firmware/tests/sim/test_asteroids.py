@@ -8,36 +8,23 @@ import random
 
 import _stubs
 from _stubs import check
+from device import Device
 
-_stubs.temp_settings_file()
-import config                                # noqa: E402  (after the stubs)
-from core.settings import Settings           # noqa: E402
+device = Device()
+device.open("Games")                         # the games open from here
 from core.events import CLICK, ROTATE, LONG  # noqa: E402
 import apps.asteroids as asteroids           # noqa: E402
 
 FRAME = 33
 
 
-class Apps:
-    popped = 0
-
-    def pop(self):
-        Apps.popped += 1
-
-
-class Ctx:
-    pass
-
-
-ctx = Ctx()
-ctx.settings = Settings(config.DEFAULT_SETTINGS)
-ctx.apps = Apps()
+ctx = device.ctx
 display = _stubs.Display()
 
 
 def new_game():
     random.seed(1)
-    game = asteroids.AsteroidsApp(ctx)
+    game = device.start(asteroids.AsteroidsApp)
     game.on_event(CLICK, 0)
     return game
 
@@ -59,7 +46,7 @@ def rock_at(game, deg, dist, size=0, speed=0.0):
 
 # ---- start ----
 print("start")
-game = asteroids.AsteroidsApp(ctx)
+game = device.start(asteroids.AsteroidsApp)
 game.render(display)
 check(game.state == asteroids.READY and not game.rocks,
       "starts on the title screen")
@@ -84,7 +71,7 @@ check(len(game.rocks) == 2 and game.to_spawn == 0, "...and the next one after "
 miss = 0
 for seed in range(200):
     random.seed(seed)
-    probe = asteroids.AsteroidsApp(ctx)
+    probe = device.start(asteroids.AsteroidsApp)
     probe.on_event(CLICK, 0)
     probe._spawn()
     rock = probe.rocks[-1]
@@ -248,7 +235,7 @@ print("pause")
 game = new_game()
 run(game, 3000)
 game.on_event(LONG, 0)
-check(Apps.popped == 1, "long press: back to the Games ring")
+check(device.top.name == "Games", "long press: back to the Games ring")
 game.enter()
 check(game.state == asteroids.PAUSED, "...the game pauses")
 pos = [(rock.x, rock.y) for rock in game.rocks]

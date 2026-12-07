@@ -1270,24 +1270,15 @@ for pname, make in tracks.PLANETS:
           % ((pname,) + tuple(lead)))
 
 print("race flow")
-_stubs.temp_settings_file()
-import config                               # noqa: E402
-from core.settings import Settings          # noqa: E402
+from device import Device                   # noqa: E402
+
+device = Device()
+device.open("Games")                        # the games open from here
+ctx = device.ctx
 from apps.offroad.game import (  # noqa: E402
     OffRoadApp, COUNT, RACE, FINISH, TITLE, DIFFICULTY, PAUSED, OPTS)
 from core.events import LONG                # noqa: E402
 from core import ui                         # noqa: E402
-
-
-class Apps:
-    def pop(self):
-        pass
-
-
-class Ctx:
-    def __init__(self):
-        self.settings = Settings(config.DEFAULT_SETTINGS)
-        self.apps = Apps()
 
 
 def autopilot(app):
@@ -1307,8 +1298,7 @@ def autopilot(app):
     app.render(display)
 
 
-ctx = Ctx()
-app = OffRoadApp(ctx)
+app = device.start(OffRoadApp)
 display = _stubs.Display()
 app.render(display)
 check(app.state == TITLE and app.difficulty == EASY and
@@ -1434,10 +1424,8 @@ app.on_event(LONG, 0)
 app.render(display)
 check(app.state == TITLE and app.track.name == "MOON",
       "long press twice quits the race -> planets")
-popped = []
-ctx.apps.pop = lambda: popped.append(1)
 app.on_event(LONG, 0)
-check(popped, "long press on the planets leaves the game")
+check(device.top.name == "Games", "long press on the planets leaves the game")
 reopened = OffRoadApp(ctx)
 check(reopened.planet == 1 and reopened.difficulty == EASY,
       "last planet (MOON) and difficulty remembered on reopen")

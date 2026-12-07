@@ -7,35 +7,22 @@ import random
 
 import _stubs
 from _stubs import check
+from device import Device
 
-_stubs.temp_settings_file()
-import config                                # noqa: E402  (after the stubs)
-from core.settings import Settings           # noqa: E402
+device = Device()
+device.open("Games")                         # the games open from here
 from core.events import CLICK, ROTATE, LONG  # noqa: E402
 import apps.mines as mines                   # noqa: E402
 
 GRID, CELL = mines.GRID, mines.CELL
 
 
-class Apps:
-    popped = 0
-
-    def pop(self):
-        Apps.popped += 1
-
-
-class Ctx:
-    pass
-
-
-ctx = Ctx()
-ctx.settings = Settings(config.DEFAULT_SETTINGS)
-ctx.apps = Apps()
+ctx = device.ctx
 display = _stubs.Display()
 
 
 def new_game(level=0):
-    game = mines.MinesApp(ctx)
+    game = device.start(mines.MinesApp)
     for _ in range(level):
         game.on_event(ROTATE, 1)
     game.on_event(CLICK, 0)                      # level screen -> play
@@ -60,7 +47,7 @@ def open_cell(game, cell):
 
 # ---- the board ----
 print("board")
-game = mines.MinesApp(ctx)
+game = device.start(mines.MinesApp)
 rows = [sum(1 for cell in game.cells if cell // GRID == row)
         for row in range(GRID)]
 check(rows == [4, 6, 8, 10, 10, 10, 10, 8, 6, 4] and len(game.cells) == 76,
@@ -287,7 +274,7 @@ for level in range(3):
     level_game._new_board()
     level_game.render(display)
 game.on_event(LONG, 0)
-check(Apps.popped == 1, "long press: back to the Games ring")
+check(device.top.name == "Games", "long press: back to the Games ring")
 game.enter()
 game.render(display)
 check(game.state == mines.PAUSED, "...and the game waits there, paused")

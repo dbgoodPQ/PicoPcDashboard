@@ -3,26 +3,19 @@ the wall drawn along the real edge of the playable cells, the bonus only
 running out during play (not while paused), the speed curve, and 60 fps
 so every move lasts the same number of frames."""
 
-import _stubs
 from _stubs import check
+from device import Device
 
-_stubs.temp_settings_file()
-import config                                # noqa: E402  (after the stubs)
-from core.settings import Settings           # noqa: E402
+device = Device()
+device.open("Games")                         # the games open from here
 from core.events import CLICK, ROTATE        # noqa: E402
 import apps.snake as snake                   # noqa: E402
 
 GRID, CELL = snake.GRID, snake.CELL
 
 
-class Ctx:
-    pass
-
-
 def new_game():
-    ctx = Ctx()
-    ctx.settings = Settings(config.DEFAULT_SETTINGS)
-    return snake.SnakeApp(ctx)
+    return device.start(snake.SnakeApp)
 
 
 game = new_game()

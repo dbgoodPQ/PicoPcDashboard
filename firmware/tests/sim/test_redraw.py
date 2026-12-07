@@ -1,9 +1,10 @@
 """Partial redraws match full ones, pixel by pixel, on the screen itself.
 
 The 7 games and the Stopwatch draw only what changed each frame. Here each
-one plays with random knob input on a framebuffer that really draws
-(pixels.py, MicroPython's own drawing code), and at checkpoints the panel
-(what show() / show_rect() pushed) is compared with a fresh full redraw.
+one plays with random knob input on the simulated device, whose framebuffer
+really draws (pixels.py, MicroPython's own drawing code), and at
+checkpoints the panel (what show() / show_rect() pushed) is compared with a
+fresh full redraw.
 Any difference fails and is saved as a PNG: partial | full | differences.
 
 Two differences are by design and left out of the comparison:
@@ -23,15 +24,12 @@ import sys
 import tempfile
 
 import _stubs
-from _stubs import check, advance
+from _stubs import check
+from device import Device
 
-_stubs.use_pixels()
-_stubs.temp_settings_file()
-import config                                # noqa: E402  (after the stubs)
-import pixels                                # noqa: E402
-from core.settings import Settings           # noqa: E402
-from core.app import AppManager, App         # noqa: E402
-from core.events import CLICK, ROTATE        # noqa: E402
+device = Device(pixels=True)
+device.open("Games")                         # the apps open from here
+import pixels                                # noqa: E402  (after the device)
 
 FRAME_MS = 33
 FRAMES = 450                 # 15 s of play per app
@@ -94,14 +92,6 @@ APPS = (
 )
 
 
-class Ctx:
-    pass
-
-
-class Home(App):
-    name = "Home"
-
-
 def save_difference(label, frame, partial, full, mask):
     """partial | full | differences (magenta; left out: dim) side by
     side."""
@@ -152,36 +142,30 @@ def full_redraw(app):
 def run(label, module_name, class_name, start_clicks, leave_out):
     print(label)
     random.seed(label)
-    ctx = Ctx()
-    ctx.settings = Settings(config.DEFAULT_SETTINGS)
-    ctx.apply_settings = lambda: None
-    ctx.apps = AppManager()
-    ctx.apps.push(Home(ctx))
+    apps = device.apps
     module = __import__(module_name, None, None, (class_name,))
-    app = getattr(module, class_name)(ctx)
-    ctx.apps.push(app)
-    shown = _stubs.PixelDisplay()
-    ctx.apps.render(shown)
+    app = device.start(getattr(module, class_name))
+    shown = device.display                   # what the device's screen got
+    device.run(FRAME_MS)
     for _ in range(start_clicks):
-        ctx.apps.on_event(CLICK, 0)
+        device.click()
     checked = failed = 0
     for frame in range(1, FRAMES + 1):
         roll = random.random()
         if roll < 0.3:
-            ctx.apps.on_event(ROTATE, random.choice((-2, -1, 1, 2)))
+            device.turn(random.choice((-2, -1, 1, 2)))
         elif roll < 0.34:
-            ctx.apps.on_event(CLICK, 0)
-        advance(FRAME_MS)
-        ctx.apps.update(FRAME_MS)
-        ctx.apps.render(shown)
+            device.click()
+        else:
+            device.run(FRAME_MS)
         if frame % CHECK_EVERY:
             continue
-        if ctx.apps.top is not app:          # (it left: back in)
-            ctx.apps.push(app)
+        if apps.top is not app:              # (it left: back in)
+            apps.push(app)
         mask = leave_out(app) if leave_out else None
         full_redraw(app)
         fresh = _stubs.PixelDisplay()
-        ctx.apps.render(fresh)
+        apps.render(fresh)
         checked += 1
         count = 0
         if shown.panel != fresh.panel:
