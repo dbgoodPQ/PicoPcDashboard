@@ -1,6 +1,7 @@
 """Stand-ins for the MicroPython-only modules so the firmware can run under
 plain CPython (no Pico needed). Import this first in every sim test.
-Drawing calls are accepted and ignored: these tests check logic, not pixels.
+Drawing calls are accepted and ignored, unless a test opts into real pixels
+(use_pixels(), tests/sim/pixels.py).
 """
 
 import os

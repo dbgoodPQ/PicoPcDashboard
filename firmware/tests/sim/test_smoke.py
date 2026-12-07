@@ -1,4 +1,5 @@
-"""Builds the real app tree (main.build) and clicks through every screen:
+"""On the simulated device (the real app tree and main loop step) clicks
+through every screen:
 the clock home screen and its navigation, menu redraw skipping, lazy
 loading/unloading, tools, settings score reset, the menu timer line, glyph
 cache bounds, and a random walk over all screens looking for exceptions.
@@ -8,44 +9,23 @@ Run: python firmware/tests/sim/test_smoke.py
 import random
 import sys
 
-import _stubs
-from _stubs import check, advance
+from _stubs import check
+from device import Device
 
-_stubs.temp_settings_file()
-import main                                  # noqa: E402  (after the stubs)
-from core.events import ROTATE, CLICK, LONG  # noqa: E402
-from core import ui                          # noqa: E402
+device = Device()
+from core import ui                          # noqa: E402  (after the device)
 
-display = _stubs.Display()
-main.display = display
-ctx = main.build()
-apps = ctx.apps
-clock = apps.top
+ctx = device.ctx
+apps = device.apps
+display = device.display
+clock = device.clock
 menu = clock.menu
+turn, click, hold, open_item = (device.turn, device.click, device.hold,
+                                device.open)
 
 
-def frames(n=1, dt=33):
-    for _ in range(n):
-        advance(dt)
-        for timer_app in ctx.timers:
-            timer_app.tick()
-        apps.update(dt)
-        apps.render(display)
-
-
-def ev(evt, val=0):
-    apps.on_event(evt, val)
-    frames()
-
-
-def open_item(name):
-    if apps.top is clock:
-        ev(CLICK)                     # the clock opens the main menu
-    current = apps.top
-    names = [i.name for i in current.items]
-    current.selected = names.index(name)
-    ev(CLICK)
-    check(apps.top.name == name, "opened " + name)
+def frames(n=1):
+    device.run(33 * n)
 
 
 print("clock")
@@ -57,13 +37,13 @@ check(display.full == before,
       "the clock is redrawn only when the time changes")
 frames(31)
 check(display.full == before + 1, "...once a second")
-ev(LONG)
+hold()
 check(apps.top is clock, "long press on the clock does nothing")
-ev(CLICK)
+click()
 check(apps.top is menu, "click: the main menu")
-ev(LONG)
+hold()
 check(apps.top is clock, "long press in the main menu: back to the clock")
-ev(CLICK)
+click()
 
 print("menu")
 frames()
@@ -78,36 +58,36 @@ open_item("Pong")
 check("apps.pong" in sys.modules, "Pong loaded when opened")
 pong = apps.top
 ctx.settings.set("pong_level", 1)
-ev(ROTATE, 1)
-ev(ROTATE, 1)
+turn(1)
+turn(1)
 check(ctx.settings.get("pong_level") == 2 and pong.state == 0,
       "start screen: the knob picks the level (stops at Hard)")
-ev(ROTATE, -1)
+turn(-1)
 check(ctx.settings.get("pong_level") == 1, "...and back to Normal")
 paddle = pong.player_angle
-ev(CLICK)
-ev(ROTATE, 1)
+click()
+turn(1)
 check(pong.state == 1 and pong.player_angle != paddle,   # 1 = PLAY
       "click starts; in a game the knob moves the paddle")
 frames(30)
-ev(LONG)                                      # pause, back to the Games ring
+hold()                                      # pause, back to the Games ring
 check(apps.top.name == "Games", "long press returns to the Games ring")
 open_item("Pong")
 check(apps.top is pong, "paused Pong resumes inside the Games ring")
-ev(LONG)
+hold()
 for name in ("Snake", "Defender", "Orbit OffRoad"):
     open_item(name)
-    ev(CLICK)
+    click()
     if name == "Orbit OffRoad":
-        ev(CLICK)                     # planet -> difficulty -> race
+        click()                     # planet -> difficulty -> race
         frames(60)
-        ev(LONG)                      # pause
-        ev(LONG)                      # quit the race -> planets
+        hold()                      # pause
+        hold()                      # quit the race -> planets
     frames(60)
-    ev(LONG)
+    hold()
 check("apps.offroad.physics" in sys.modules,
       "OffRoad package loaded while in Games")
-ev(LONG)                                # back to the clock
+hold()                                # back to the clock
 check(apps.top is clock, "long press from the Games ring: the clock")
 for mod in ("apps.pong", "apps.snake", "apps.defender", "apps.offroad",
             "apps.offroad.game", "apps.offroad.physics",
@@ -118,13 +98,12 @@ for mod in ("apps.pong", "apps.snake", "apps.defender", "apps.offroad",
 print("tools")
 open_item("Tools")
 tools = apps.top
-for i in range(len(tools.items)):
-    tools.selected = i
-    ev(CLICK)
-    ev(CLICK)
+for item in tools.items:
+    open_item(item.name)
+    click()
     frames(80)
-    ev(LONG)
-ev(LONG)
+    hold()
+hold()
 check("apps.tools" not in sys.modules, "Tools unloaded at the clock")
 
 print("settings: reset scores")
@@ -136,20 +115,20 @@ check(all(item[1] != "pong_level" for item in ITEMS),
       "Pong level is chosen in the game, not in Settings")
 settings_screen.selected = len(ITEMS) - 1
 frames()
-ev(CLICK)
-ev(ROTATE, 1)
-ev(CLICK)
+click()
+turn(1)
+click()
 check(ctx.settings.get("snake_best") == 0, "Scores reset to 0")
 settings_screen.selected = 0                   # Set time
 frames()
-ev(CLICK)
+click()
 check(apps.top.name == "Set time", "Set time opens")
-ev(LONG)
+hold()
 apps_package = sys.modules["apps"]
 check(apps.top is settings_screen and "apps.settime" not in sys.modules and
       not hasattr(apps_package, "settime"),
       "back from Set time: its module is freed (not kept by the package)")
-ev(LONG)
+hold()
 check("apps.settings_app" not in sys.modules,
       "Settings unloaded at the clock")
 
@@ -164,7 +143,7 @@ check([i.name for i in time_menu.items] == ["Pomodoro", "Stopwatch", "Timer"],
 for name in ("Pomodoro", "Stopwatch", "Timer"):
     open_item(name)
     frames(10)
-    ev(LONG)
+    hold()
     check(apps.top is time_menu, name + ": long press back to Time")
 
 print("menu timer line")
@@ -177,7 +156,7 @@ line = status_line(ctx)
 check(time_menu.frame_key()[-1] == line, "the Time menu draws the line")
 check(line is not None, "running timers shown in the Time menu: %r"
       % (line[0],))
-ev(LONG)
+hold()
 check(apps.top is clock, "long press: Time -> clock")
 line = status_line(ctx)
 check(line is not None and menu.frame_key()[-1] == line,
@@ -192,7 +171,7 @@ countdown_app.timer.total_s = 1
 countdown_app.timer.start()
 frames(40)
 check(apps.top.name == "Timer", "the Timer alert pops up over the clock")
-ev(LONG)
+hold()
 check(apps.top is clock, "long press after the alert: back to the clock")
 
 print("glyph cache")
@@ -205,9 +184,14 @@ random.seed(1)
 for frame in range(20000):
     if frame % 5 == 0:
         roll = random.random()
-        apps.on_event(*((ROTATE, random.choice((1, -1))) if roll < 0.62 else
-                        (CLICK, 0) if roll < 0.9 else (LONG, 0)))
-    frames()
+        if roll < 0.62:
+            turn(random.choice((1, -1)))
+        elif roll < 0.9:
+            click()
+        else:
+            hold()
+    else:
+        frames()
 check(True, "20000 random frames without an exception")
 
 print("source files")

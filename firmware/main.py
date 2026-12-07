@@ -139,7 +139,7 @@ def step(ctx, dt):
     for evt, val in events:
         ctx.apps.on_event(evt, val)
     ctx.apps.update(dt)
-    ctx.apps.render(display)
+    ctx.apps.render(ctx.display)
 
 
 ERROR_LOG = "error.log"

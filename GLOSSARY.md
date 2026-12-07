@@ -46,3 +46,8 @@ its name, colour and icon from it. _Avoid_: menu item metadata.
 **Forget (a module)**: drop a module's code from RAM (`core.lazy.forget`):
 out of `sys.modules` and out of its parent package, which otherwise keeps
 it alive.
+
+**Simulated device**: the tests' way to run the dashboard
+(`tests/sim/device.py`): the real app tree and main loop step on the
+simulated clock, driven by turns, clicks and holds, its screen counted or
+really drawn. _Avoid_: fake context, test harness.
