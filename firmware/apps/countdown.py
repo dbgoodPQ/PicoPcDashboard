@@ -1,4 +1,4 @@
-"""Phase 5: Countdown timer. Runs in the background and brings this screen
+"""Timer: a countdown. Runs in the background and brings this screen
 to the front with a blinking alert when it reaches zero.
 
 Ready:      click = start, rotate = edit time
@@ -12,58 +12,28 @@ Long press = back (timer keeps running)
 import time
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, timers
+from core.timers import IDLE, RUNNING, PAUSED, DONE
 
 CX = ui.CX
 CY = ui.CY
 COLOR = ui.ORANGE
 MAX_MIN = 99
 
-READY, SET_MIN, SET_SEC, RUNNING, PAUSED, DONE = range(6)
+EDIT_MIN, EDIT_SEC = 1, 2      # editing the minutes / the seconds
 PAUSE_OPTIONS = ("RESUME", "RESET")
 
 
-class Countdown:
-    """The countdown timer itself; keeps running while its screen is closed."""
+class TimerCountdown(timers.Countdown):
+    """The Timer's countdown: its length is kept in the settings."""
 
     def __init__(self, settings):
+        super().__init__()
         self.settings = settings
         self.total_s = settings.get("timer_s")
-        self.state = READY
-        self._end = 0
-        self._remaining = 0
 
-    def remaining_ms(self):
-        """Time left, ms."""
-        if self.state == RUNNING:
-            return max(0, time.ticks_diff(self._end, time.ticks_ms()))
-        if self.state == PAUSED:
-            return self._remaining
-        if self.state == DONE:
-            return 0
+    def total_ms(self):
         return self.total_s * 1000
-
-    def active(self):
-        """Running or paused."""
-        return self.state == RUNNING or self.state == PAUSED
-
-    def running(self):
-        return self.state == RUNNING
-
-    def start(self):
-        if self.state != PAUSED:
-            if self.total_s <= 0:
-                return
-            self._remaining = self.total_s * 1000
-        self._end = time.ticks_add(time.ticks_ms(), self._remaining)
-        self.state = RUNNING
-
-    def pause(self):
-        self._remaining = self.remaining_ms()
-        self.state = PAUSED
-
-    def reset(self):
-        self.state = READY
 
     def set_total(self, seconds):
         """Set the length (s) and remember it in the settings."""
@@ -71,14 +41,6 @@ class Countdown:
         if self.settings.get("timer_s") != seconds:
             self.settings.set("timer_s", seconds)
             self.settings.save()
-
-    def tick(self):
-        """Returns True when the timer has just reached zero."""
-        if (self.state == RUNNING and
-                time.ticks_diff(self._end, time.ticks_ms()) <= 0):
-            self.state = DONE
-            return True
-        return False
 
 
 class CountdownApp(App):
@@ -91,52 +53,56 @@ class CountdownApp(App):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.timer = Countdown(ctx.settings)
-        self.option = 0
+        self.timer = TimerCountdown(ctx.settings)
+        self.pause_menu = timers.PauseMenu(PAUSE_OPTIONS)
+        self.editing = 0            # 0, EDIT_MIN or EDIT_SEC
         self.edit_min = 0
         self.edit_sec = 0
-        self._last_key = None
-
-    def enter(self):
-        self._last_key = None  # force a full redraw
 
     def tick(self):
         if self.timer.tick():
             self.ctx.apps.bring_to_front(self)
+
+    def status_line(self):
+        timer = self.timer
+        if not timer.active():
+            return None
+        secs = timers.seconds_left(timer.remaining_ms())
+        return ("TIMER " + timers.format_duration(secs),
+                COLOR if timer.running() else ui.GREY)
 
     def on_event(self, evt, val):
         timer = self.timer
         if evt == LONG:
             if timer.state == DONE:
                 timer.reset()
-            elif timer.state == SET_MIN or timer.state == SET_SEC:
-                timer.state = READY  # leaving mid-edit discards the edit
+            self.editing = 0            # leaving mid-edit discards the edit
             self.ctx.apps.pop()
         elif evt == ROTATE:
-            if timer.state == READY:
+            if self.editing == EDIT_MIN:
+                self._turn_min(val)
+            elif self.editing == EDIT_SEC:
+                self.edit_sec = (self.edit_sec + val) % 60
+            elif timer.state == IDLE:
                 self.edit_min = timer.total_s // 60
                 self.edit_sec = timer.total_s % 60
-                timer.state = SET_MIN
+                self.editing = EDIT_MIN
                 self._turn_min(val)
-            elif timer.state == SET_MIN:
-                self._turn_min(val)
-            elif timer.state == SET_SEC:
-                self.edit_sec = (self.edit_sec + val) % 60
             elif timer.state == PAUSED:
-                self.option = (self.option + val) % len(PAUSE_OPTIONS)
+                self.pause_menu.turn(val)
         elif evt == CLICK:
-            if timer.state == READY:
-                timer.start()
-            elif timer.state == SET_MIN:
-                timer.state = SET_SEC
-            elif timer.state == SET_SEC:
+            if self.editing == EDIT_MIN:
+                self.editing = EDIT_SEC
+            elif self.editing == EDIT_SEC:
                 timer.set_total(self.edit_min * 60 + self.edit_sec)
-                timer.state = READY
+                self.editing = 0
+            elif timer.state == IDLE:
+                timer.start()
             elif timer.state == RUNNING:
                 timer.pause()
-                self.option = 0
+                self.pause_menu.reset()
             elif timer.state == PAUSED:
-                if PAUSE_OPTIONS[self.option] == "RESUME":
+                if self.pause_menu.chosen() == "RESUME":
                     timer.start()
                 else:
                     timer.reset()
@@ -147,42 +113,40 @@ class CountdownApp(App):
         self.edit_min = max(0, min(MAX_MIN, self.edit_min + val))
 
     # ---------- drawing (only when something visible changed) ----------
-    def render(self, display):
+    def frame_key(self):
         timer = self.timer
-        secs = (timer.remaining_ms() + 999) // 1000
+        secs = timers.seconds_left(timer.remaining_ms())
         blink = (time.ticks_ms() // 500) & 1 if timer.state == DONE else 0
-        key = (timer.state, secs, self.option, self.edit_min, self.edit_sec,
-               timer.total_s, blink)
-        if key == self._last_key:
-            return
-        self._last_key = key
-        fb = display.fb
-        fb.fill(0)
+        return (timer.state, self.editing, secs, self.pause_menu.index,
+                self.edit_min, self.edit_sec, timer.total_s, blink)
+
+    def draw(self, fb):
+        timer = self.timer
         if timer.state == DONE:
-            self._draw_alert(fb, blink)
+            self._draw_alert(fb, (time.ticks_ms() // 500) & 1)
         else:
-            self._draw_timer(fb, secs)
-        display.show()
+            self._draw_timer(fb,
+                             timers.seconds_left(timer.remaining_ms()))
 
     def _draw_timer(self, fb, secs):
         timer = self.timer
-        editing = timer.state == SET_MIN or timer.state == SET_SEC
-
-        ui.arc(fb, CX, CY, 118, 10, 0, 360, ui.DARK, 6)
-        if timer.state == RUNNING or timer.state == PAUSED:
-            total = timer.total_s * 1000
-            frac = timer.remaining_ms() / total if total else 0
-            if frac > 0:
-                ui.arc(fb, CX, CY, 118, 10, -90, -90 + 360 * frac,
-                       ui.GREY if timer.state == PAUSED else COLOR)
-        elif not editing:
-            ui.arc(fb, CX, CY, 118, 10, 0, 360, COLOR, 6)
+        if timer.active():
+            total = timer.total_ms()
+            fraction = timer.remaining_ms() / total if total else 0
+            timers.draw_progress_ring(fb, fraction, COLOR,
+                                      timer.state == PAUSED)
+        else:
+            ui.arc(fb, CX, CY, timers.RING_R, timers.RING_W, 0, 360,
+                   ui.DARK, 6)
+            if not self.editing:
+                ui.arc(fb, CX, CY, timers.RING_R, timers.RING_W, 0, 360,
+                       COLOR, 6)
 
         ui.text(fb, "TIMER", CX, 64, COLOR, 2)
 
-        if editing:
+        if self.editing:
             minutes, seconds = self.edit_min, self.edit_sec
-            on_min = timer.state == SET_MIN
+            on_min = self.editing == EDIT_MIN
             y = CY - 6
             ui.text(fb, "%02d" % minutes, CX - 48, y,
                     ui.YELLOW if on_min else ui.GREY, 4)
@@ -197,9 +161,8 @@ class CountdownApp(App):
                     ui.GREY)
             return
 
-        ui.text(fb, "%02d:%02d" % (secs // 60, secs % 60), CX, CY - 6,
-                ui.WHITE, 4)
-        if timer.state == READY:
+        ui.text(fb, timers.format_minutes(secs), CX, CY - 6, ui.WHITE, 4)
+        if timer.state == IDLE:
             if timer.total_s > 0:
                 ui.text(fb, "click: start", CX, 172, ui.GREY)
             else:
@@ -208,13 +171,13 @@ class CountdownApp(App):
         elif timer.state == RUNNING:
             ui.text(fb, "click: pause", CX, 176, ui.GREY)
         else:
-            ui.text(fb, PAUSE_OPTIONS[self.option], CX, 172, ui.YELLOW, 2)
+            ui.text(fb, self.pause_menu.chosen(), CX, 172, ui.YELLOW, 2)
             ui.text(fb, "turn: choose", CX, 192, ui.GREY)
 
     def _draw_alert(self, fb, blink):
         bg, fg = (COLOR, ui.BLACK) if blink else (ui.BLACK, COLOR)
         fb.fill(bg)
         ui.text(fb, "TIME'S UP!", CX, CY - 20, fg, 2)
-        total = self.timer.total_s
-        ui.text(fb, "%02d:%02d" % (total // 60, total % 60), CX, CY + 8, fg, 2)
+        ui.text(fb, timers.format_minutes(self.timer.total_s), CX, CY + 8,
+                fg, 2)
         ui.text(fb, "click: ok", CX, CY + 32, fg)

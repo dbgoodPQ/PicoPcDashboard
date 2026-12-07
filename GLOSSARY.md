@@ -22,3 +22,13 @@ manager.
 
 **Live state**: a game state that pauses when the game is covered (a game's
 `LIVE_STATES`), e.g. Defender's SERVE and PLAY, OffRoad's COUNT and RACE.
+
+**Timer**: Pomodoro, Timer (the countdown) and Stopwatch: the apps that keep
+running in the background (`ctx.timers`, `core/timers.py`). Each one has a
+`tick()` (called every loop; at zero it brings its alert to the front) and a
+`status_line()`. "The Timer" with a capital is the countdown app. _Avoid_:
+background task.
+
+**Status line**: the running timer's short text on the menus and the clock,
+e.g. `FOCUS 12:34`, `TIMER 05:00`, `WATCH 1h05`; grey while paused, each
+timer in turn when several run (`core.timers.status_line`).

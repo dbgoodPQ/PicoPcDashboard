@@ -142,11 +142,10 @@ class Context:
         self.encoder = encoder
         self.settings = settings
         self.apps = apps
-        self.background = []   # objects with tick(), called every loop
         self.clock = None      # core.rtc.Clock (wall-clock time)
-        self.pomodoro = None   # PomodoroTimer (mini countdown elsewhere)
-        self.countdown = None  # Countdown timer   } shown in the menu while
-        self.stopwatch = None  # Stopwatch         } they run in the background
+        # the timer apps (core.timers): tick() every loop, status_line() on
+        # the menus and the clock, in this order
+        self.timers = []
 
     def apply_settings(self):
         """Apply settings that live outside the apps (knob direction)."""

@@ -61,13 +61,9 @@ def build():
     ctx.saver = _load("core.saver", "ScreenSaver")(ctx)
 
     pomodoro_app = PomodoroApp(ctx)
-    ctx.pomodoro = pomodoro_app.timer
-    ctx.background.append(pomodoro_app)
     countdown_app = CountdownApp(ctx)
-    ctx.countdown = countdown_app.timer
-    ctx.background.append(countdown_app)  # alert when it reaches zero
     stopwatch_app = StopwatchApp(ctx)
-    ctx.stopwatch = stopwatch_app.stopwatch
+    ctx.timers = [pomodoro_app, countdown_app, stopwatch_app]
 
     # The timers run in the background, so they stay loaded.
     # Games (inside GamesApp), Tools and Settings load only when opened.
@@ -137,8 +133,8 @@ def run():
 def step(ctx, dt):
     """One frame: input, background tasks, simulation, drawing (not while
     the screen saver has the screen off)."""
-    for task in ctx.background:
-        task.tick()
+    for timer_app in ctx.timers:
+        timer_app.tick()          # (a timer at zero shows its alert)
     events = ctx.saver.filter(ctx.encoder.poll(), dt)
     if ctx.saver.screen_off:
         return

@@ -94,8 +94,7 @@ class Ctx:
 ctx = Ctx()
 ctx.settings = Settings(config.DEFAULT_SETTINGS)
 ctx.apps = AppManager()
-ctx.pomodoro = ctx.countdown = ctx.stopwatch = None
-ctx.background = []
+ctx.timers = []
 ctx.clock = clock
 
 

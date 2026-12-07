@@ -62,7 +62,7 @@ def new_ctx(minutes):
     ctx.settings.set("saver_min", minutes)
     ctx.display = _stubs.Display()
     ctx.encoder = FakeEncoder()
-    ctx.background = []
+    ctx.timers = []
     ctx.apps = AppManager()
     ctx.saver = ScreenSaver(ctx)
     app = Probe(ctx)
@@ -119,7 +119,7 @@ class Alert:
         ctx.apps.bring_to_front(alert)
 
 
-ctx.background.append(Alert())
+ctx.timers.append(Alert())
 run(ctx, FRAME * 2)
 check(not ctx.saver.screen_off and ctx.apps.top is alert and alert.draws > 0,
       "a timer alert wakes the screen and shows itself")
@@ -133,7 +133,7 @@ class SameAlert:
         ctx.apps.bring_to_front(app)       # (already on top)
 
 
-ctx.background.append(SameAlert())
+ctx.timers.append(SameAlert())
 run(ctx, FRAME)
 check(not ctx.saver.screen_off, "...also when its screen was already open")
 

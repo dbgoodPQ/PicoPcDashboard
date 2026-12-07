@@ -11,8 +11,7 @@ from core.app import App
 from core.events import CLICK
 from core.lazy import unload_all
 from core.rtc import DAYS, MONTHS, weekday
-from core import ui
-from apps.menu import timer_line
+from core import ui, timers
 
 TIME_Y = 96
 SEC_Y = 136
@@ -41,7 +40,7 @@ class ClockApp(App):
             self.ctx.apps.push(self.menu)
 
     def frame_key(self):
-        return (self.ctx.clock.now(), timer_line(self.ctx),
+        return (self.ctx.clock.now(), timers.status_line(self.ctx),
                 self.ctx.clock.hint())
 
     def draw(self, fb):
@@ -51,7 +50,7 @@ class ClockApp(App):
         date_text = "%s %s %d" % (DAYS[weekday(year, month, day)],
                                   MONTHS[month - 1], day)
         ui.text(fb, date_text, ui.CX, DATE_Y, ui.CYAN, 2)
-        line = timer_line(self.ctx)
+        line = timers.status_line(self.ctx)
         if line:
             ui.text(fb, line[0], ui.CX, TIMER_Y, line[1])
         hint = self.ctx.clock.hint()

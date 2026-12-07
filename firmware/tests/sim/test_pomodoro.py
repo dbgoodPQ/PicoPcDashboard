@@ -41,7 +41,7 @@ def ev(evt, val=0):
 
 
 print("ready screen")
-app.render(display)
+ctx.apps.render(display)
 check(app.choice == 0, "START is picked first")
 ev(ROTATE, 1)
 check(app.choice == 1 and app.timer.state == pomodoro.IDLE,

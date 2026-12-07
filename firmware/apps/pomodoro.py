@@ -1,4 +1,4 @@
-"""Phase 3: Pomodoro timer.
+"""Pomodoro timer.
 
 Focus -> break -> focus ... with a long break after N focus sessions.
 The timer runs in the background (tick() is called every loop) and brings
@@ -17,7 +17,8 @@ import time
 import config
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, timers
+from core.timers import IDLE, RUNNING, PAUSED, DONE
 
 MINUTE_MS = getattr(config, "POMO_MINUTE_MS", 60_000)
 
@@ -26,7 +27,6 @@ PHASE_NAMES = ("FOCUS", "BREAK", "LONG BREAK")
 PHASE_KEYS = ("pomo_focus", "pomo_short", "pomo_long")
 PHASE_COLORS = (ui.RED, ui.GREEN, ui.CYAN)
 
-IDLE, RUNNING, PAUSED, DONE = range(4)
 PAUSE_OPTIONS = ("RESUME", "SKIP", "RESET")
 ALERT_AUTO_MS = 6000  # alert shown this long when the next phase auto-starts
 
@@ -34,20 +34,20 @@ CX = ui.CX
 CY = ui.CY
 
 
-class PomodoroTimer:
-    """Focus / break sessions; keeps running while its screen is closed."""
+class PomodoroTimer(timers.Countdown):
+    """Focus / break sessions, each one a countdown; keeps running while
+    its screen is closed."""
 
     def __init__(self, settings):
+        super().__init__()
         self.settings = settings
         self.reset()
 
     def reset(self):
         """Back to the first focus session, stopped."""
+        super().reset()
         self.phase = FOCUS
         self.done_focus = 0
-        self.state = IDLE
-        self._remaining = 0
-        self._end = 0
         self.finished = FOCUS     # phase that just ended (for the alert)
         self.alert_until = None
 
@@ -59,21 +59,6 @@ class PomodoroTimer:
     def total_ms(self):
         """Length of the current session, ms."""
         return self.minutes() * MINUTE_MS
-
-    def remaining_ms(self):
-        """Time left in the current session, ms."""
-        if self.state == RUNNING:
-            return max(0, time.ticks_diff(self._end, time.ticks_ms()))
-        if self.state == PAUSED:
-            return self._remaining
-        return self.total_ms()
-
-    def active(self):
-        """Running or paused."""
-        return self.state == RUNNING or self.state == PAUSED
-
-    def running(self):
-        return self.state == RUNNING
 
     def alerting(self):
         """A session has just ended and the alert is showing."""
@@ -88,18 +73,6 @@ class PomodoroTimer:
         return "FOCUS" if self.phase == FOCUS else "BREAK"
 
     # ----- actions -----
-    def start(self):
-        if self.state == PAUSED:
-            duration_ms = self._remaining
-        else:
-            duration_ms = self.total_ms()
-        self._end = time.ticks_add(time.ticks_ms(), duration_ms)
-        self.state = RUNNING
-
-    def pause(self):
-        self._remaining = self.remaining_ms()
-        self.state = PAUSED
-
     def skip(self):
         """End the current session now and go to the next one."""
         self._advance(False)
@@ -122,16 +95,14 @@ class PomodoroTimer:
         if (self.alert_until is not None and
                 time.ticks_diff(self.alert_until, now) <= 0):
             self.alert_until = None
-        if self.state == RUNNING and time.ticks_diff(self._end, now) <= 0:
-            self.finished = self.phase
-            self._advance(True)
-            if self.settings.get("pomo_auto"):
-                self.start()
-                self.alert_until = time.ticks_add(now, ALERT_AUTO_MS)
-            else:
-                self.state = DONE
-            return True
-        return False
+        if not super().tick():          # (DONE when the session is over)
+            return False
+        self.finished = self.phase
+        self._advance(True)
+        if self.settings.get("pomo_auto"):
+            self.start()
+            self.alert_until = time.ticks_add(now, ALERT_AUTO_MS)
+        return True
 
 
 class PomodoroApp(App):
@@ -144,13 +115,11 @@ class PomodoroApp(App):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.timer = PomodoroTimer(ctx.settings)
-        self.option = 0
+        self.pause_menu = timers.PauseMenu(PAUSE_OPTIONS)
         self.choice = 0        # ready screen: 0 START, 1 SETUP
         self._setup_open = False    # the SETUP page was opened
-        self._last_key = None
 
     def enter(self):
-        self._last_key = None  # force a full redraw
         self.choice = 0
         if self._setup_open:        # back from SETUP: free the settings screen
             self._setup_open = False
@@ -171,6 +140,14 @@ class PomodoroApp(App):
         if self.timer.tick():
             self.ctx.apps.bring_to_front(self)
 
+    def status_line(self):
+        timer = self.timer
+        if not timer.active():
+            return None
+        secs = timers.seconds_left(timer.remaining_ms())
+        return ("%s %s" % (timer.label(), timers.format_duration(secs)),
+                timer.color() if timer.running() else ui.GREY)
+
     def on_event(self, evt, val):
         timer = self.timer
         if evt == LONG:
@@ -179,7 +156,7 @@ class PomodoroApp(App):
             if timer.state == IDLE:
                 self.choice = (self.choice + val) % 2
             elif timer.state == PAUSED:
-                self.option = (self.option + val) % len(PAUSE_OPTIONS)
+                self.pause_menu.turn(val)
         elif evt == CLICK:
             if timer.alert_until is not None:
                 timer.alert_until = None  # dismiss auto-start alert
@@ -189,9 +166,9 @@ class PomodoroApp(App):
                 timer.start()
             elif timer.state == RUNNING:
                 timer.pause()
-                self.option = 0
+                self.pause_menu.reset()
             elif timer.state == PAUSED:
-                chosen = PAUSE_OPTIONS[self.option]
+                chosen = self.pause_menu.chosen()
                 if chosen == "RESUME":
                     timer.start()
                 elif chosen == "SKIP":
@@ -200,38 +177,32 @@ class PomodoroApp(App):
                     timer.reset()
 
     # ---------- drawing (only when something visible changed) ----------
-    def render(self, display):
+    def frame_key(self):
         timer = self.timer
-        secs = (timer.remaining_ms() + 999) // 1000
         alert = timer.alerting()
         blink = (time.ticks_ms() // 500) & 1 if alert else 0
-        key = (timer.state, timer.phase, secs, self.option, alert, blink,
-               timer.done_focus, timer.minutes(),
-               self.ctx.settings.get("pomo_rounds"), self.choice)
-        if key == self._last_key:
-            return
-        self._last_key = key
-        fb = display.fb
-        fb.fill(0)
-        if alert:
-            self._draw_alert(fb, blink)
+        return (timer.state, timer.phase,
+                timers.seconds_left(timer.remaining_ms()),
+                self.pause_menu.index, alert, blink, timer.done_focus,
+                timer.minutes(), self.ctx.settings.get("pomo_rounds"),
+                self.choice)
+
+    def draw(self, fb):
+        timer = self.timer
+        if timer.alerting():
+            self._draw_alert(fb, (time.ticks_ms() // 500) & 1)
         else:
-            self._draw_timer(fb, secs)
-        display.show()
+            self._draw_timer(fb, timers.seconds_left(timer.remaining_ms()))
 
     def _draw_timer(self, fb, secs):
         timer = self.timer
         color = timer.color()
         total = timer.total_ms()
-        frac = timer.remaining_ms() / total if total else 0
-        ui.arc(fb, CX, CY, 118, 10, 0, 360, ui.DARK, 6)
-        if frac > 0:
-            ui.arc(fb, CX, CY, 118, 10, -90, -90 + 360 * frac,
-                   ui.GREY if timer.state == PAUSED else color)
+        fraction = timer.remaining_ms() / total if total else 0
+        timers.draw_progress_ring(fb, fraction, color, timer.state == PAUSED)
 
         ui.text(fb, PHASE_NAMES[timer.phase], CX, 64, color, 2)
-        ui.text(fb, "%02d:%02d" % (secs // 60, secs % 60), CX, CY - 4,
-                ui.WHITE, 4)
+        ui.text(fb, timers.format_minutes(secs), CX, CY - 4, ui.WHITE, 4)
 
         rounds = self.ctx.settings.get("pomo_rounds")
         x0 = CX - (rounds - 1) * 7
@@ -249,7 +220,7 @@ class PomodoroApp(App):
         elif timer.state == RUNNING:
             ui.text(fb, "click: pause", CX, 176, ui.GREY)
         elif timer.state == PAUSED:
-            ui.text(fb, PAUSE_OPTIONS[self.option], CX, 176, ui.YELLOW, 2)
+            ui.text(fb, self.pause_menu.chosen(), CX, 176, ui.YELLOW, 2)
             ui.text(fb, "turn: choose", CX, 196, ui.GREY)
 
     def _draw_alert(self, fb, blink):

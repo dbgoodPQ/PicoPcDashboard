@@ -1,4 +1,4 @@
-"""Phase 5: Stopwatch. Keeps running in the background.
+"""Stopwatch. Keeps running in the background.
 
 Stopped/Running: click = start / pause
 Paused:          rotate = choose RESUME / RESET, click = do it
@@ -8,7 +8,7 @@ Long press = back (stopwatch keeps running)
 import time
 from core.app import App
 from core.events import ROTATE, CLICK, LONG
-from core import ui, icons
+from core import ui, icons, timers
 
 CX = ui.CX
 CY = ui.CY
@@ -65,11 +65,22 @@ class StopwatchApp(App):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.stopwatch = Stopwatch()
-        self.option = 0
+        self.pause_menu = timers.PauseMenu(PAUSE_OPTIONS)
         self._last_key = None
 
     def enter(self):
         self._last_key = None  # force a full redraw
+
+    def tick(self):
+        """Nothing to do: it has no end (see core.timers)."""
+
+    def status_line(self):
+        stopwatch = self.stopwatch
+        if not stopwatch.active():
+            return None
+        secs = stopwatch.elapsed_ms() // 1000
+        return ("WATCH " + timers.format_duration(secs),
+                COLOR if stopwatch.running() else ui.GREY)
 
     def on_event(self, evt, val):
         stopwatch = self.stopwatch
@@ -77,13 +88,13 @@ class StopwatchApp(App):
             self.ctx.apps.pop()
         elif evt == ROTATE:
             if stopwatch.state == PAUSED:
-                self.option = (self.option + val) % len(PAUSE_OPTIONS)
+                self.pause_menu.turn(val)
         elif evt == CLICK:
             if stopwatch.state == RUNNING:
                 stopwatch.pause()
-                self.option = 0
+                self.pause_menu.reset()
             elif (stopwatch.state == PAUSED and
-                  PAUSE_OPTIONS[self.option] == "RESET"):
+                  self.pause_menu.chosen() == "RESET"):
                 stopwatch.reset()
             else:
                 stopwatch.start()
@@ -93,7 +104,7 @@ class StopwatchApp(App):
         stopwatch = self.stopwatch
         ms = stopwatch.elapsed_ms()
         secs = ms // 1000
-        key = (stopwatch.state, self.option, secs)
+        key = (stopwatch.state, self.pause_menu.index, secs)
         fb = display.fb
         if key != self._last_key:
             self._last_key = key
@@ -113,18 +124,13 @@ class StopwatchApp(App):
     def _draw_screen(self, fb, ms):
         stopwatch = self.stopwatch
         secs = ms // 1000
-        color = ui.GREY if stopwatch.state == PAUSED else COLOR
-
-        # ring fills once per minute
-        ui.arc(fb, CX, CY, 118, 10, 0, 360, ui.DARK, 6)
         second = secs % 60
-        if second:
-            ui.arc(fb, CX, CY, 118, 10, -90, -90 + 6 * second, color)
+        timers.draw_progress_ring(fb, second / 60, COLOR,     # once a minute
+                                  stopwatch.state == PAUSED)
 
         ui.text(fb, "STOPWATCH", CX, 64, COLOR, 2)
         if secs < 3600:
-            ui.text(fb, "%02d:%02d" % (secs // 60, second), CX, CY - 6,
-                    ui.WHITE, 4)
+            ui.text(fb, timers.format_minutes(secs), CX, CY - 6, ui.WHITE, 4)
             self._draw_hundredths(fb, ms)
         else:
             hours = secs // 3600
@@ -136,5 +142,5 @@ class StopwatchApp(App):
         elif stopwatch.state == RUNNING:
             ui.text(fb, "click: pause", CX, 176, ui.GREY)
         else:
-            ui.text(fb, PAUSE_OPTIONS[self.option], CX, 172, ui.YELLOW, 2)
+            ui.text(fb, self.pause_menu.chosen(), CX, 172, ui.YELLOW, 2)
             ui.text(fb, "turn: choose", CX, 192, ui.GREY)

@@ -27,8 +27,8 @@ menu = clock.menu
 def frames(n=1, dt=33):
     for _ in range(n):
         advance(dt)
-        for task in ctx.background:
-            task.tick()
+        for timer_app in ctx.timers:
+            timer_app.tick()
         apps.update(dt)
         apps.render(display)
 
@@ -159,26 +159,28 @@ for name in ("Pomodoro", "Stopwatch", "Timer"):
     check(apps.top is time_menu, name + ": long press back to Time")
 
 print("menu timer line")
-ctx.countdown.start()
-ctx.stopwatch.start()
+from core.timers import status_line           # noqa: E402
+pomodoro_app, countdown_app, stopwatch_app = ctx.timers
+countdown_app.timer.start()
+stopwatch_app.stopwatch.start()
 frames(5)
-line = time_menu._timer_line()
+line = status_line(ctx)
+check(time_menu.frame_key()[-1] == line, "the Time menu draws the line")
 check(line is not None, "running timers shown in the Time menu: %r"
       % (line[0],))
 ev(LONG)
 check(apps.top is clock, "long press: Time -> clock")
-line = menu._timer_line()
-check(line is not None, "running timers shown in the main menu: %r"
-      % (line[0],))
-import apps.menu as menu_mod                  # noqa: E402
-check(clock.frame_key()[1] == menu_mod.timer_line(ctx) is not None,
+line = status_line(ctx)
+check(line is not None and menu.frame_key()[-1] == line,
+      "running timers shown in the main menu: %r" % (line[0],))
+check(clock.frame_key()[1] == status_line(ctx) is not None,
       "...and on the clock")
-ctx.countdown.reset()
-ctx.stopwatch.reset()
+countdown_app.timer.reset()
+stopwatch_app.stopwatch.reset()
 
 print("timer alert from the clock")
-ctx.countdown.total_s = 1
-ctx.countdown.start()
+countdown_app.timer.total_s = 1
+countdown_app.timer.start()
 frames(40)
 check(apps.top.name == "Timer", "the Timer alert pops up over the clock")
 ev(LONG)
