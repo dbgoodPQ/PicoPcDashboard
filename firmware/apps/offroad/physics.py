@@ -118,6 +118,7 @@ HEAT_RESTART = 0.5
 GROUND, AIR, CRASHED = range(3)
 
 LAND_NONE, LAND_PERFECT, LAND_OK, LAND_ROUGH, LAND_CRASH = range(5)
+OVERHEAT = 5           # advance(): the engine has just stalled
 
 
 class Truck:
@@ -193,8 +194,26 @@ class Truck:
         return True
 
     # ---------- simulation ----------
+    def advance(self, dt_s, substeps=1):
+        """Drive for dt_s seconds in `substeps` steps: adds up `progress`
+        and sets last_land on each landing. Returns the last event in that
+        time: a LAND_ grade, OVERHEAT (the engine has just stalled; it wins
+        over a landing in the same step) or LAND_NONE."""
+        step_s = dt_s / substeps
+        event = LAND_NONE
+        for _ in range(substeps):
+            self.last_land = LAND_NONE
+            stalled = self.stall > 0
+            self.progress += self.step(step_s)
+            if self.last_land != LAND_NONE:
+                event = self.last_land
+            if self.stall > 0 and not stalled:
+                event = OVERHEAT
+        return event
+
     def step(self, step_s, engine_on=True):
-        """Advance h seconds. Returns degrees moved (for lap progress)."""
+        """One raw physics step of step_s seconds (advance() is the usual
+        way to drive). Returns degrees moved (for lap progress)."""
         track = self.track
         start_angle = self.angle
         if self.state == CRASHED:

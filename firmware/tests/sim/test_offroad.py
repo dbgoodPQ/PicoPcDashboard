@@ -363,8 +363,7 @@ def ledge_run(level, difficulty, react):
                     truck.knob(-1 if lean_gap > 0 else 1)
         else:
             air = 0.0
-        truck.last_land = phys.LAND_NONE
-        truck.progress += truck.step(STEP_S)
+        truck.advance(STEP_S, 1)
         elapsed += STEP_S
         if truck.last_land:
             grades += "-PORC"[truck.last_land]
@@ -443,8 +442,7 @@ def landing_spots(make):
                     for top in ramp_tops:
                         if (top - truck.angle) % 360 < 4:
                             truck.jump()
-                truck.last_land = phys.LAND_NONE
-                truck.progress += truck.step(STEP_S)
+                truck.advance(STEP_S, 1)
                 if truck.last_land:
                     spots.append(truck.angle)
                 elapsed += STEP_S
@@ -502,8 +500,7 @@ def hits_pit(track, pit_at, length):
             lean_gap = truck.land_slope - truck.tilt
             if abs(lean_gap) >= phys.LEAN_STEP / 2:
                 truck.knob(-1 if lean_gap > 0 else 1)
-        truck.last_land = phys.LAND_NONE
-        truck.step(STEP_S)
+        truck.advance(STEP_S, 1)
         if truck.last_land == phys.LAND_CRASH:
             return -6 < ui_ang(truck.angle, pit_at) < length + 2
         past = (truck.angle - pit_at) % 360
@@ -549,8 +546,7 @@ def pit_trial(track, pit, level, before, rescue=False, pit_len=4):
                     and truck.radius - truck.track.surface(truck.angle) < 6):
                 truck.jump()
                 rescued = True
-        truck.last_land = phys.LAND_NONE
-        truck.step(STEP_S)
+        truck.advance(STEP_S, 1)
         elapsed += STEP_S
         if truck.last_land == phys.LAND_CRASH:
             return False
@@ -610,15 +606,13 @@ def flights(make, difficulty):
         if truck.state == phys.GROUND and jump_ahead(truck):
             truck.jump()
         start_angle = truck.angle
-        truck.last_land = phys.LAND_NONE
-        truck.progress += truck.step(STEP_S)
+        truck.advance(STEP_S, 1)
         elapsed += STEP_S
         if (was == phys.GROUND and truck.state == phys.AIR and
                 truck.progress > 360):
             ghost = copy.copy(truck)            # the same flight, hands off
             while ghost.state == phys.AIR:
-                ghost.last_land = phys.LAND_NONE
-                ghost.step(STEP_S)
+                ghost.advance(STEP_S, 1)
             if (ghost.angle - start_angle) % 360 >= FLIGHT_MIN:
                 still.append(ghost.last_land or phys.LAND_CRASH)
         if truck.last_land and truck.progress > 360 and len(lean) < len(still):
@@ -658,8 +652,7 @@ def run(track, start_angle, level, secs, jump_at=None, jump_ahead=6):
         elif (jump_at is not None and
               0 < (jump_at - truck.angle) % 360 <= jump_ahead):
             truck.jump()
-        truck.last_land = phys.LAND_NONE
-        truck.step(STEP_S)
+        truck.advance(STEP_S, 1)
         if truck.last_land == phys.LAND_CRASH or truck.state == phys.CRASHED:
             crashed = True
             break
@@ -719,8 +712,7 @@ for at, length, _ in volcano_track.pits:
                 restart.knob(-1 if lean_gap > 0 else 1)
         elif 0 < (at - restart.angle) % 360 <= 6:
             restart.jump()
-        restart.last_land = phys.LAND_NONE
-        restart.step(STEP_S)
+        restart.advance(STEP_S, 1)
         if (restart.last_land == phys.LAND_CRASH or
                 restart.state == phys.CRASHED):
             cleared = False
@@ -739,8 +731,7 @@ truck.radius = volcano_track.surface(at + length / 2) + 2
 truck.vel_tangent, truck.vel_radial = 10.0, -20.0
 truck.tilt = volcano_track.wide_slope(truck.angle)
 for _ in range(60):
-    truck.last_land = phys.LAND_NONE
-    truck.step(STEP_S)
+    truck.advance(STEP_S, 1)
     if truck.state != phys.AIR:
         break
 check(truck.state == phys.CRASHED,
@@ -858,8 +849,7 @@ def ride(make, start_angle, finish_angle, level, lean=True, obstacles=False,
                 truck.knob(-1 if lean_gap > 0 else 1)
         elif jump and truck.state == phys.GROUND and jump_ahead(truck):
             truck.jump()
-        truck.last_land = phys.LAND_NONE
-        truck.step(STEP_S)
+        truck.advance(STEP_S, 1)
         elapsed += STEP_S
         if was == phys.GROUND and truck.state == phys.AIR:
             take = angle_before
@@ -1129,8 +1119,7 @@ def hill_reach(make, i, at, start_speed):
             if abs(lean_gap) >= phys.LEAN_STEP / 2:
                 truck.knob(-1 if lean_gap > 0 else 1)
         state_before = truck.state
-        truck.last_land = phys.LAND_NONE
-        truck.step(STEP_S)
+        truck.advance(STEP_S, 1)
         elapsed += STEP_S
         if state_before == phys.GROUND and truck.state == phys.AIR:
             took = (-3 <= ui_ang(truck.angle, at) and
@@ -1660,4 +1649,27 @@ for i, (name, _) in enumerate(tracks.PLANETS):
           "race" % name)
     tour.on_event(LONG, 0)
     tour.on_event(LONG, 0)
+print("advance: substeps, progress and events")
+truck = phys.Truck(tracks.jungle(hazards=False, layout=PLAIN), tracks.START)
+twin = phys.Truck(tracks.jungle(hazards=False, layout=PLAIN), tracks.START)
+truck.level = twin.level = phys.LEVEL_MAX
+for _ in range(30):
+    event = truck.advance(4 * STEP_S, 4)
+    for _ in range(4):
+        twin.progress += twin.step(STEP_S)
+check(event == phys.LAND_NONE and truck.progress == twin.progress > 0,
+      "4 substeps = 4 steps, progress added up (%.2f deg)" % truck.progress)
+truck.heat = 0.999
+events = [truck.advance(STEP_S, 1) for _ in range(3)]
+check(events[0] == phys.OVERHEAT and events[1:] == [phys.LAND_NONE] * 2,
+      "OVERHEAT once, when the engine stalls")
+truck = phys.Truck(tracks.jungle(hazards=False, layout=PLAIN), tracks.START)
+truck.state, truck.radius = phys.AIR, truck.track.surface(truck.angle) + 3
+truck.vel_tangent, truck.vel_radial = 30.0, -20.0
+truck.tilt = truck.track.wide_slope(truck.angle)
+landing = phys.LAND_NONE
+for _ in range(60):
+    landing = landing or truck.advance(STEP_S, 1)
+check(landing == phys.LAND_PERFECT == truck.last_land,
+      "a level landing: LAND_PERFECT")
 print("OFFROAD OK")

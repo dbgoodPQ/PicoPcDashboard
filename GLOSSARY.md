@@ -32,3 +32,8 @@ background task.
 **Status line**: the running timer's short text on the menus and the clock,
 e.g. `FOCUS 12:34`, `TIMER 05:00`, `WATCH 1h05`; grey while paused, each
 timer in turn when several run (`core.timers.status_line`).
+
+**Substep**: one small physics step of an Orbit OffRoad truck; a frame is
+driven in several (`Truck.advance(dt_s, substeps)`: 4 for you, 2 for the
+ghosts), which add up the lap progress and report the frame's last event
+(a landing grade or OVERHEAT). `Truck.step()` is one raw substep.

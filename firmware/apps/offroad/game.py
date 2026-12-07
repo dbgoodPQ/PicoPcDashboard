@@ -517,27 +517,20 @@ class OffRoadApp(GameApp):
         if state != RACE:
             return
         self.race_ms += dt
-        step_s = dt / 1000 / SUBSTEPS
+        dt_s = dt / 1000
         total = self.track.laps * 360
         for ghost in self.ghosts:
-            ghost.drive(dt / 1000)
-            ghost_truck = ghost.truck
-            ghost_step_s = dt / 1000 / GHOST_SUBSTEPS
-            for _ in range(GHOST_SUBSTEPS):
-                ghost_truck.progress += ghost_truck.step(ghost_step_s)
-            if not ghost.finish_ms and ghost_truck.progress >= total:
+            ghost.drive(dt_s)
+            ghost.truck.advance(dt_s, GHOST_SUBSTEPS)
+            if not ghost.finish_ms and ghost.truck.progress >= total:
                 ghost.finish_ms = self.race_ms
         truck = self.truck
-        for _ in range(SUBSTEPS):
-            truck.last_land = phys.LAND_NONE
-            stalled = truck.stall > 0
-            truck.progress += truck.step(step_s)
-            if truck.last_land in LAND_TEXT:
-                text, color = LAND_TEXT[truck.last_land]
-                self._feedback = (text, color, FEEDBACK_MS)
-            if truck.stall > 0 and not stalled:
-                self._feedback = ("OVERHEAT!", ui.RED,
-                                  int(phys.STALL_S * 1000))
+        event = truck.advance(dt_s, SUBSTEPS)
+        if event == phys.OVERHEAT:
+            self._feedback = ("OVERHEAT!", ui.RED, int(phys.STALL_S * 1000))
+        elif event in LAND_TEXT:
+            text, color = LAND_TEXT[event]
+            self._feedback = (text, color, FEEDBACK_MS)
         if self._feedback:
             text, color, ms_left = self._feedback
             ms_left -= dt
