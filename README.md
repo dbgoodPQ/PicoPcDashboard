@@ -278,7 +278,7 @@ firmware/
   tests/sim/         logic tests that run on the PC with plain Python
 host/agent.py        records what the Pico prints (crash / debug log)
 host/claude_statusline.py  Claude Code status line: plan usage
-docs/                wiring
+docs/                wiring, firmware architecture, adr/ (design decisions)
 tools/deploy.ps1     compile (.mpy) and copy firmware to the Pico (-Frozen: flash a build)
 tools/build_firmware.ps1  build MicroPython with the code frozen in (Docker)
 tools/firmware/      Dockerfile, build script and freeze manifest
@@ -304,13 +304,13 @@ mpremote run tests\stress.py              # 5 min random walk: MemoryErrors, fre
 
 ## Adding an app
 
-Subclass `core.app.App` (`on_event`, `update`, `draw`), give it a `name`, `color` and `icon`,
-and add it to the `items` list in `firmware/main.py` (or to a sub menu such as `apps/games.py`).
-Unless it must run in the background, add it as
-`LazyApp(ctx, "apps.mymodule", "MyApp", "Name", colour, icons.x)` (`core/lazy.py`): its code is
-then loaded only when opened and freed again when you return to the main menu. Keep its icon
-in `core/icons.py` so the menu can draw it without loading the app.
+The steps are in [docs/firmware-architecture.md, section 10](docs/firmware-architecture.md#10-adding-an-app):
+subclass `App` (or `GameApp`), declare a catalogue entry in `apps/catalogue.py` and put it in a
+menu, so its code is loaded only when opened and freed again when you return to the main menu.
+The same document shows how the firmware boots, runs and opens apps (class and sequence
+diagrams); [docs/adr/](docs/adr/) records the design choices. Rules of thumb:
 
+- Keep its icon in `core/icons.py` so the menu can draw it without loading the app.
 - Return a value from `frame_key()` that describes what `draw()` shows; the screen is then only
   redrawn when it changes (return `None` while animating).
 - Fast-moving screens (games) implement `render(display)` themselves and push only the changed

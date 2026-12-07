@@ -129,7 +129,7 @@ def run():
 
 
 def step(ctx, dt):
-    """One frame: input, background tasks, simulation, drawing (not while
+    """One frame: timers, input, simulation, drawing (not while
     the screen saver has the screen off)."""
     for timer_app in ctx.timers:
         timer_app.tick()          # (a timer at zero shows its alert)

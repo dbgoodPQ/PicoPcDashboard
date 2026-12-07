@@ -1,6 +1,7 @@
 # Glossary
 
 Domain terms used in the firmware code, commits and design discussions.
+How these fit together: [docs/firmware-architecture.md](docs/firmware-architecture.md).
 
 **Score book**: the one module (`core/scores.py`) that owns every game's
 record: the best score (higher is better: Snake, Defender, Asteroids, Sky
